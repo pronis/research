@@ -1,7 +1,7 @@
 [project]
 name = "hai-research"
 version = "0.1.0"
-description = "HAI OS research stack: local search + read, LLM-Wiki research operator, A2UI presentation sink (Fabric Spec 5, Stages 1-3)"
+description = "HAI OS research stack: local search + read, LLM-Wiki research operator, A2UI presentation sink, learn-first skill staging, fresh-agent dispatch (Fabric Spec 5, Stages 1-4)"
 # Upper bound comes from OpenJarvis, which caps at <3.14.
 requires-python = ">=3.11,<3.14"
 dependencies = [

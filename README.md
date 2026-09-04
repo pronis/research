@@ -1,6 +1,6 @@
 # hai-research
 
-HAI OS research and know-how: the local research stack (ddgs search + trafilatura reading, no API keys), the LLM-Wiki knowledge engine (claims with source URL + retrieval date + a mechanical evidence grade, supersession, contradiction detection, lint), the research operator writing cited wiki pages into the KnowledgeStore, and the learn-before-do dispatcher — task → capability verdict (can / learn-first / escalate) → fresh agent launched with only the matched skill in context. Contract: Spec 5 in the vault's `HAI OS Fabric Specs.md`; the pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
+HAI OS research and know-how: the local research stack (ddgs search + trafilatura reading, no API keys), the LLM-Wiki knowledge engine (claims with source URL + retrieval date + a mechanical evidence grade, supersession, contradiction detection, lint), the research operator writing cited wiki pages into the KnowledgeStore, and the learn-before-do dispatcher — task → mechanical capability verdict (can / learn-first / escalate) → learn-first drafts a skill staged behind an approval → fresh agent launched with only the matched skill in context. Contract: Spec 5 in the vault's `HAI OS Fabric Specs.md`; the pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
 
 **Stage 1 — search + read (built)**: `src/hai_research/search.py` queries the
 web via `ddgs` (no API key, no new service), `src/hai_research/fetch.py`
@@ -69,5 +69,37 @@ across lane directories), because an unknown component renders in the cockpit
 as a silent `a2ui-unknown` marker rather than an error. Tests drive a scripted
 question against the in-process fake web and a scripted model reply through the
 same seam `proxy_chat` occupies; no test reaches the live web or a real model.
+
+**Stage 3 + 4 — learn-before-do and dispatch (built)**: `src/hai_research/skills.py`
+loads the skill library — agentskills.io packages read by OpenJarvis's own
+`SkillParser`, so the manifest here is exactly the one the engine sees — and
+refuses a cold one: at least one active skill plus the decider file
+(`DECIDER.md`, the system's CLAUDE.md analog, clarity only, token-budgeted) or
+it does not load; `seed()` copies the owner's curated set into a fresh root.
+Skills under `staged/` are parsed, listed and never matched. The capability
+verdict (`verdict.py`) is **mechanical**: `decide` branches on observables only
+— the lexical match score over the threshold, the tool allow-list against what
+the task and the skill need, wiki coverage (rows in the KB), the primary docs
+reachable — and returns `can` / `learn-first` / `escalate` with the observables
+as the audit row; a model's confidence rides on the decision as an annotation
+and is never read by a branch. `RunMonitor` is the in-run trigger, also counted
+never judged — N consecutive tool failures, a repeated identical call, a step
+budget exceeded — and `reopen` decides again with the failing skill excluded.
+`learn.py` is learn-first: the primary docs read through Stage 1 (EXTERNAL,
+framed as untrusted data in the prompt), a draft `SKILL.md` + `scripts/` +
+`evals.md` from the local model through the context proxy, validated by the
+OpenJarvis parser and the skill token budget, written under `staged/` — present
+on disk, invisible to matching, and activated only by `Library.approve`, never
+by the loop. `dispatch.py` launches **one fresh managed agent per task** with
+exactly one skill in context: the decider as the proxy's pinned `identity`
+block and skill + task as the pinned `task` block, the model from the Router's
+skill binding (`model` outright, else `tier` over the candidate list), the
+tool list the verdict already checked; the `Dispatcher` keeps nothing between
+tasks — continuity lives in the KB and anneal. The runner is the seam: the real
+one creates and runs an OpenJarvis managed agent over `/v1/managed-agents`;
+tests drive a fake. Tests run a synthetic seed library shaped like the owner's
+(three skills + decider) through all three verdicts, prove a staged skill is
+present but inert until approved, and that every launch carries exactly one
+skill.
 
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
