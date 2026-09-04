@@ -163,4 +163,48 @@ taint gate both reach inside a running program, and a program that writes a
 file or opens a socket **directly** — the real bypass class, not tool-API
 smuggling — fails with the fake web server seeing nothing.
 
+**The seed library (built)**: `seed/` is what the system starts from — Spec 5's
+"seeded, never cold", on disk. `seed/install.sh` is the only thing that writes
+outside the repo, and it is the owner's run, not a task's: `--dry-run` prints
+every file it would copy and touches nothing, and the real run lays out
+`DECIDER.md` beside one directory per skill, plus `shelf/`, in `~/.agents/skills`
+— exactly the shape `skills.Library.load` walks. Four parts:
+
+*The curated set.* `seed/import_curated.py` converts the owner's own
+`~/.claude/skills` (read-only source) into agentskills.io packages, keeping every
+file of each package beside its `SKILL.md` and dropping no skill. Every
+conversion is mechanical, so re-running it after he edits a skill is the whole
+update path: frontmatter is reduced to the recognized schema (R4's
+`KNOWN_FRONTMATTER_FIELDS`) with anything else moved under `metadata.curated`
+rather than deleted; `required_capabilities` is filled from what the package's
+scripts actually do, read with the vetter's own tool markers, so the declaration
+and the code agree; a script with no `# self-check:` marker gets the one named in
+the script's `SELF_CHECKS` table. A `SKILL.md` over the token budget keeps a thin
+hand-written manual (`seed/manuals/<name>.md`) and moves its body to
+`reference.md` beside it — progressive disclosure, which is what the budget is
+for. 25 of the 27 entries convert; `diagnose-crash` and `omarchy` are symlinks
+into `/usr/share/omarchy`, absent on this machine, and are reported skipped
+rather than silently dropped.
+
+*The script shelf.* `seed/shelf/` is four worked examples of "a strong pass lays
+a pathway, cheap execution follows" — conductor, the whisperX meeting rig,
+claude-office, propagate — one page each: what it crystallized, where AI
+re-enters, and what its self-check is. The repos are not copied; the pages name
+where each lives. `shelf/` carries no `SKILL.md`, so the loader walks past it
+while the decider can still point there.
+
+*The decider.* `seed/DECIDER.md` is the system's CLAUDE.md analog: match, verdict
+on observables, model from the skill's binding, mid-run re-open, one skill per
+agent. Clarity only — ~400 tokens against R4's 800 budget.
+
+*Three derived skills*, taken only from the owner's own instruction file and the
+skills themselves: `verify-before-claim` (what evidence a given claim needs, and
+that a prediction is never written as a result), `load-state-before-acting` (disk
+and live output over memory; unplanned state means another session), and
+`context-economy` (clarity only, thin manual with deep references, one skill per
+window). Tests: the dry run lists exactly the payload and writes nothing, a real
+install into a temp root loads as a `Library` with the shelf ignored, and every
+one of the 28 `SKILL.md` files parses with OpenJarvis's parser and passes both of
+R5's vetter gates — one parametrized case per skill, so a failure names it.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.

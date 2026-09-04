@@ -29,6 +29,9 @@ packages = ["src/hai_research"]
 
 [tool.ruff]
 line-length = 100
+# The curated skills are imported verbatim from the owner's set (seed/import_curated.py);
+# their scripts are his code, and reformatting them here would be undone by the next import.
+extend-exclude = ["seed/skills"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
