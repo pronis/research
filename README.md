@@ -119,4 +119,30 @@ rather than a second reading of the budget rule. Tests: a good skill passes
 both gates; each violation class — secret, curl-pipe-bash, undeclared tool,
 missing self-check, oversize — rejects on its own, named.
 
+**Code Mode (built)**: `src/hai_research/codemode.py` is the crystallize rule
+at runtime — the dsh mechanism taken for local models. A slow local model pays
+a full prompt-decode cycle per tool call, so instead of N tool-JSON
+round-trips it writes **one** short Python program plus the allow-list of tool
+APIs that program may call, and gets the answer back once. The architecture is
+a **broker**, not a reuse of OpenJarvis's `sandbox/` — that sandbox has no
+tool-callback channel, so "the tools still route through dispatch" would have
+nowhere to route. The program runs in a subprocess
+(`src/hai_research/_codemode_child.py`) holding no tool objects, no network
+and no filesystem outside its working directory, enforced by an audit hook
+(PEP 578) installed before the first line runs: sockets, child processes and
+paths outside the workdir are refused at the interpreter, not by asking the
+program not to. Its one opening is an RPC channel of JSON lines back to the
+broker, and every line is routed through the agent's real `ToolExecutor` — so
+capabilities, taint and the approval gate apply to each inner call exactly as
+they would to a call the model made itself. The allow-list is re-checked in
+the broker, never trusted from the child, and a `permitted` set bounds what a
+program may ask for at all. The tool registers into OpenJarvis's `ToolRegistry`
+from our code (`register()`, zero upstream edits) with
+`requires_confirmation=True`: whatever the program does, running one is
+arbitrary code execution. Tests drive fake tools and a real `ToolExecutor`:
+one program replaces two round-trips, a capability denial and the EXTERNAL
+taint gate both reach inside a running program, and a program that writes a
+file or opens a socket **directly** — the real bypass class, not tool-API
+smuggling — fails with the fake web server seeing nothing.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
