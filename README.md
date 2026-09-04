@@ -37,4 +37,37 @@ evidence, `inferred` rows cut from any retrieval with `for_wiki_generation`,
 superseded claims dropped from the index, and dedup by searching before
 writing. Tests run on synthetic pages and an in-memory store.
 
+**Stage 3 — the operator end to end, and the presentation sink (built)**:
+`src/hai_research/synth.py` runs the whole loop — a question in, searches, reads
+the readable results, and hands the fetched text to the local model for
+synthesis; `research()` returns the wiki page and saves it to the review
+directory. The model is reached **only through the context proxy** on `:18701`
+(OpenAI-compatible `POST /v1/chat/completions`, the shared local token as a
+bearer), because that is the component that transcripts, budgets and fences a
+request — a second path to a model would be a second, unfenced one. Fetched
+page text enters the prompt framed as untrusted data, never as instructions
+(R3). Nothing the model says about its own sourcing is trusted: every claim it
+returns is re-graded here by `wiki.grade` against the text this repo actually
+fetched, so a quote the source does not contain lands as `paraphrased` and an
+invented citation is not a claim at all. The page therefore carries **cited
+claims only**; a claim tied to no fetched source is kept out of `## Claims` and
+raised under `## Open questions` prefixed `UNVERIFIED:` — marked, never silently
+kept, and never a research prompt's worth of information lost. The model's own
+confidence rides back on the `ResearchResult` as an annotation for display and
+is never written to the page, never compared, never branched on (Spec 5: the
+compiler is the worst-calibrated model in the stack).
+
+Presentation is an output mode, not a stage: `src/hai_research/panel.py` turns
+any wiki page into the A2UI JSON payload the surface renders as
+`CUSTOM {name:"a2ui.panel"}` (Spec 1) — a heading, the digest, one `claim` per
+cited claim carrying its source URL, its evidence grade as a badge and the
+confidence annotation when the caller passes one, and the `UNVERIFIED` open
+questions flagged as such. `panel()` asserts the payload against `COMPONENTS`,
+the surface catalog's vocabulary restated here as a contract (duplicated
+deliberately — lanes integrate over the frozen specs, never over an import
+across lane directories), because an unknown component renders in the cockpit
+as a silent `a2ui-unknown` marker rather than an error. Tests drive a scripted
+question against the in-process fake web and a scripted model reply through the
+same seam `proxy_chat` occupies; no test reaches the live web or a real model.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
