@@ -19,6 +19,7 @@ from .fetch import FetchedPage, FetchError, fetch_page
 from .polite import RateLimiter
 from .skills import STAGED_DIR, Library, LibraryError, validate_skill_md
 from .synth import SOURCE_CHARS, ChatFn, SynthError, proxy_chat
+from .vetter import vet
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 _SAFE_PATH = re.compile(r"^[a-z0-9_][a-z0-9_.-]*$")
@@ -31,8 +32,11 @@ SYSTEM_PROMPT = (
     '{"name": "kebab-case", "description": "one sentence, when to use it", '
     '"body": "markdown: the steps, short, clarity only", '
     '"scripts": [{"path": "run.sh", "content": "..."}], '
+    '"tools": ["network:fetch", "filesystem:write", ...], '
     '"evals": ["a prompt that exercises the skill", ...], "confidence": 0.0-1.0}\n'
-    "Keep the body under 200 words. Scripts must be self-checking."
+    "Keep the body under 200 words. Every script must carry a line starting "
+    "'# self-check:' naming how to verify it worked, and never pipe curl or "
+    "wget into a shell. List every tool a script actually uses under \"tools\"."
 )
 
 
@@ -76,9 +80,11 @@ def parse_reply(reply: str) -> dict:
 
 def render_skill_md(data: dict, sources: Sequence[FetchedPage]) -> str:
     urls = "".join(f"\n      - {p.url}" for p in sources)
+    tools = [str(t) for t in data.get("tools") or []]
+    allowed = f"allowed-tools: {json.dumps(tools)}\n" if tools else ""
     return (
         f"---\nname: {data['name']}\ndescription: {json.dumps(str(data.get('description', '')))}\n"
-        f"metadata:\n  hai:\n    origin: learn-first\n    sources:{urls}\n---\n\n"
+        f"{allowed}metadata:\n  hai:\n    origin: learn-first\n    sources:{urls}\n---\n\n"
         f"{data.get('body', '')}\n"
     )
 
@@ -86,19 +92,23 @@ def render_skill_md(data: dict, sources: Sequence[FetchedPage]) -> str:
 def stage(
     library: Library, data: dict, sources: Sequence[FetchedPage]
 ) -> StagedSkill:
-    """Validate with OpenJarvis's parser, then write under staged/ — active never."""
+    """Validate with OpenJarvis's parser, vet, then write under staged/ — active never."""
     raw = render_skill_md(data, sources)
     manifest = validate_skill_md(raw)
     if manifest.name in library.active or manifest.name in library.staged:
         raise LibraryError(f"skill {manifest.name!r} already exists")
-    root = library.root / STAGED_DIR / manifest.name
-    (root / "scripts").mkdir(parents=True)
-    (root / "SKILL.md").write_text(raw, encoding="utf-8")
+    scripts: dict[str, str] = {}
     for script in data.get("scripts") or []:
         rel = str(script.get("path", ""))
         if not _SAFE_PATH.match(rel):
             raise LibraryError(f"script path {rel!r} refused")
-        (root / "scripts" / rel).write_text(str(script.get("content", "")), encoding="utf-8")
+        scripts[rel] = str(script.get("content", ""))
+    vet(raw, scripts)  # LobsterAI's vetter shape: secrets, curl-pipe-bash, tools, self-checks, size
+    root = library.root / STAGED_DIR / manifest.name
+    (root / "scripts").mkdir(parents=True)
+    (root / "SKILL.md").write_text(raw, encoding="utf-8")
+    for rel, content in scripts.items():
+        (root / "scripts" / rel).write_text(content, encoding="utf-8")
     evals = [str(e) for e in data.get("evals") or []]
     (root / "evals.md").write_text("".join(f"- {e}\n" for e in evals), encoding="utf-8")
     library.staged[manifest.name] = manifest

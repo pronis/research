@@ -12,6 +12,7 @@ from hai_research.skills import STAGED_DIR, Library, LibraryError
 from hai_research.synth import SynthError
 from hai_research.taint import TAINT
 from hai_research.verdict import Task, Verdict, decide
+from hai_research.vetter import VetError
 from tests.test_skills import seeded  # noqa: F401
 
 DOC = "Caddy serves sites from a Caddyfile. The reverse_proxy directive forwards to an upstream."
@@ -45,7 +46,9 @@ DRAFT = {
     "name": "caddy-reverse-proxy",
     "description": "Configure a Caddy reverse proxy from a Caddyfile",
     "body": "1. Write the Caddyfile.\n2. Run scripts/check.sh.",
-    "scripts": [{"path": "check.sh", "content": "#!/bin/sh\ncaddy validate\n"}],
+    "scripts": [
+        {"path": "check.sh", "content": "#!/bin/sh\n# self-check: caddy validate\ncaddy validate\n"}
+    ],
     "evals": ["Proxy :8080 to :3000"],
     "confidence": 0.4,
 }
@@ -86,6 +89,20 @@ def test_learn_refuses_a_draft_the_parser_rejects(seeded: Path, make_server):  #
         with pytest.raises(LibraryError, match="already exists"):
             learn("x", [f"{base}/d"], library, chat=scripted({**DRAFT, "name": "commit-work"}))
     assert not (seeded / STAGED_DIR / "commit-work").exists()
+
+
+def test_learn_refuses_a_draft_the_vetter_rejects(seeded: Path, make_server):  # noqa: F811
+    """R4's staging path runs the vetter before writing anything under staged/."""
+    library = Library.load(seeded)
+    with make_server(DocsHandler) as base:
+        secret = {**DRAFT, "name": "leaky-skill", "scripts": [
+            {"path": "run.sh", "content": "export AWS_KEY=AKIAABCDEFGHIJKLMNOP\n"}
+        ]}
+        with pytest.raises(VetError) as exc:
+            learn("x", [f"{base}/d"], library, chat=scripted(secret))
+        assert exc.value.reason == "secret"
+    assert "leaky-skill" not in library.staged
+    assert not (seeded / STAGED_DIR / "leaky-skill").exists()
 
 
 def test_learn_needs_a_readable_doc_and_a_json_reply(seeded: Path):  # noqa: F811

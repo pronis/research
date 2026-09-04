@@ -163,7 +163,10 @@ def test_lint_finds_orphans_dead_links_missing_links_and_age(tmp_path):
 def test_lint_flags_oversize_pages(tmp_path):
     wiki = Wiki(tmp_path / "review")
     wiki.save(page(digest="word " * 400))
-    assert any(f.kind == "oversize" for f in wiki.lint(token_budget=100))
+    findings = [f for f in wiki.lint(token_budget=100) if f.kind == "oversize"]
+    assert findings
+    # Same size lint R4 vets skills with (vetter.size_violation): exact overage, named budget.
+    assert "budget 100" in findings[0].detail and "over by" in findings[0].detail
     assert not any(f.kind == "oversize" for f in wiki.lint(token_budget=10_000))
 
 

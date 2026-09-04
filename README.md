@@ -102,4 +102,21 @@ tests drive a fake. Tests run a synthetic seed library shaped like the owner's
 present but inert until approved, and that every launch carries exactly one
 skill.
 
+**The vetter (built)**: `src/hai_research/vetter.py` is the two gates every
+drafted or imported skill passes before it lands under `staged/` — LobsterAI's
+vetter shape plus Spec 5's context-economy rule. Static checks run first: a
+secret pattern (AWS/GitHub/Slack keys, an assigned `api_key`/`token`/`password`
+literal) anywhere in the SKILL.md or a script, `curl`/`wget` piped straight
+into a shell, a script that uses a tool (`network:fetch`, `filesystem:write`)
+the skill never declared under `allowed-tools`, or a script with no
+`# self-check:` marker naming how to verify it worked. Then the size lint:
+prose within `SKILL_TOKEN_BUDGET` (skills.py's config default), rejected with
+the exact overage when it isn't. Every violation raises `VetError` — a named
+`reason`, never a bare bool — so a caller and a test can act on which gate
+failed. `learn.stage` (R4's staging path) calls it before a byte reaches disk;
+`wiki.Wiki.lint`'s `oversize` finding (R2) calls the same `size_violation`
+rather than a second reading of the budget rule. Tests: a good skill passes
+both gates; each violation class — secret, curl-pipe-bash, undeclared tool,
+missing self-check, oversize — rejects on its own, named.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.

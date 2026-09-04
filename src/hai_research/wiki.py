@@ -17,6 +17,8 @@ from datetime import UTC, date, datetime
 from enum import Enum
 from pathlib import Path
 
+from .vetter import size_violation
+
 QUOTED = "quoted"
 PARAPHRASED = "paraphrased"
 INFERRED = "inferred"
@@ -396,8 +398,9 @@ class Wiki:
                 page.status = STALE
                 self.path(slug).write_text(render(page))
                 findings.append(Finding(slug, "stale", f"{age} days"))
-            if (tokens := page.approx_tokens()) > token_budget:
-                findings.append(Finding(slug, "oversize", f"~{tokens} tokens"))
+            # Same size lint R4 vets skills with (Spec 5 context economy) — one rule, two callers.
+            if (violation := size_violation(render(page), budget=token_budget)) is not None:
+                findings.append(Finding(slug, "oversize", violation))
         findings += [Finding(slug, "orphan") for slug, n in inbound.items() if n == 0]
         return findings
 
