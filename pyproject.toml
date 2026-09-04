@@ -20,6 +20,9 @@ dev = [
     "ruff>=0.6",
 ]
 
+[project.scripts]
+hai-changes = "hai_research.hai_changes:main"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
