@@ -1,0 +1,28 @@
+[project]
+name = "hai-research"
+version = "0.1.0"
+description = "HAI OS research stack: local search + read (Fabric Spec 5, Stage 1)"
+requires-python = ">=3.11"
+dependencies = [
+    "ddgs>=9.0",
+    "trafilatura>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hai_research"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
