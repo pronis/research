@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 from openjarvis.skills.loader import load_skill_directory
-from openjarvis.skills.parser import SkillParseError, SkillParser
+from openjarvis.skills.parser import FIELD_MAPPING, SPEC_FIELDS, SkillParseError, SkillParser
 from openjarvis.skills.types import SkillManifest
 
 DECIDER_FILE = "DECIDER.md"
@@ -31,6 +31,22 @@ DECIDER_TOKEN_BUDGET = 800
 SKILL_TOKEN_BUDGET = 2500
 # Lexical match score at or above which "a skill matches" (an observable).
 MATCH_THRESHOLD = 0.25
+
+# Field-survey P2 extras (Blueprint §14, from OpenHuman/mercury), on top of the
+# agentskills.io base (SPEC_FIELDS) and OpenJarvis's own FIELD_MAPPING. The
+# upstream parser is tolerant of these (stashed under
+# metadata.openjarvis.original_frontmatter, warning only) — `model:` is
+# already in FIELD_MAPPING and reaches dispatch's Router binding unchanged.
+# `triggers:` (senses-bus event patterns) and `allowed_tools:` (mercury's
+# per-turn tool elevation, distinct from the skill-wide `allowed-tools:`) are
+# new here: recognized by name and shape, matched only — no lane in this repo
+# executes a trigger or elevates a tool from it yet.
+TRIGGERS_FIELD = "triggers"
+ALLOWED_TOOLS_FIELD = "allowed_tools"
+P2_EXTRA_FIELDS = frozenset({TRIGGERS_FIELD, ALLOWED_TOOLS_FIELD})
+KNOWN_FRONTMATTER_FIELDS = SPEC_FIELDS | set(FIELD_MAPPING) | P2_EXTRA_FIELDS
+# A list field's own size budget (Spec 5 context economy) — not a per-item limit.
+MAX_LIST_FIELD_ITEMS = 20
 
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP = frozenset(
@@ -83,6 +99,28 @@ def validate_skill_md(raw: str) -> SkillManifest:
             f"skill {manifest.name!r} is ~{approx_tokens(raw)} tokens, budget {SKILL_TOKEN_BUDGET}"
         )
     return manifest
+
+
+def _p2_extra(manifest: SkillManifest, field_name: str) -> list[str]:
+    """Read a P2 extra the upstream parser stashed unvalidated; type it here."""
+    oj_meta = (manifest.metadata or {}).get("openjarvis") or {}
+    original = oj_meta.get("original_frontmatter") or {}
+    value = original.get(field_name)
+    if value is None:
+        return []
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise LibraryError(f"skill {manifest.name!r}: {field_name!r} must be a list of strings")
+    return list(value)
+
+
+def skill_triggers(manifest: SkillManifest) -> list[str]:
+    """Senses-bus event patterns that would auto-run this skill — matched, never executed here."""
+    return _p2_extra(manifest, TRIGGERS_FIELD)
+
+
+def skill_allowed_tools(manifest: SkillManifest) -> list[str]:
+    """Mercury's variant: tools elevated for one turn only, distinct from ``allowed-tools``."""
+    return _p2_extra(manifest, ALLOWED_TOOLS_FIELD)
 
 
 @dataclass

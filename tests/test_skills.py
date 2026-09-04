@@ -13,6 +13,8 @@ from hai_research.skills import (
     Library,
     LibraryError,
     seed,
+    skill_allowed_tools,
+    skill_triggers,
     validate_skill_md,
 )
 
@@ -76,6 +78,33 @@ def test_openjarvis_parser_rejects_bad_frontmatter():
         validate_skill_md("---\nname: ok\n---\nbody\n")
     with pytest.raises(LibraryError, match="budget"):
         validate_skill_md(skill_md("ok", "x", body="word " * 4000))
+
+
+def test_p2_extras_parse_as_typed_lists():
+    raw = skill_md(
+        "watch-inbox",
+        "React when a new email lands",
+        triggers='["senses.email.received"]',
+        allowed_tools='["network:fetch"]',
+        model="local-large",
+    )
+    manifest = validate_skill_md(raw)
+    assert skill_triggers(manifest) == ["senses.email.received"]
+    assert skill_allowed_tools(manifest) == ["network:fetch"]
+    assert manifest.model == "local-large"
+
+
+def test_p2_extras_default_empty_when_absent(seeded: Path):
+    manifest = Library.load(seeded).active["commit-work"]
+    assert skill_triggers(manifest) == []
+    assert skill_allowed_tools(manifest) == []
+
+
+def test_p2_extra_rejects_non_list_shape():
+    raw = skill_md("bad-triggers", "x", triggers="not-a-list")
+    manifest = validate_skill_md(raw)
+    with pytest.raises(LibraryError, match="triggers"):
+        skill_triggers(manifest)
 
 
 def test_match_ranks_by_task_words_and_skips_unrelated(seeded: Path):

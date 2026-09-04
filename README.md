@@ -105,19 +105,37 @@ skill.
 **The vetter (built)**: `src/hai_research/vetter.py` is the two gates every
 drafted or imported skill passes before it lands under `staged/` — LobsterAI's
 vetter shape plus Spec 5's context-economy rule. Static checks run first: a
-secret pattern (AWS/GitHub/Slack keys, an assigned `api_key`/`token`/`password`
-literal) anywhere in the SKILL.md or a script, `curl`/`wget` piped straight
-into a shell, a script that uses a tool (`network:fetch`, `filesystem:write`)
-the skill never declared under `allowed-tools`, or a script with no
-`# self-check:` marker naming how to verify it worked. Then the size lint:
-prose within `SKILL_TOKEN_BUDGET` (skills.py's config default), rejected with
-the exact overage when it isn't. Every violation raises `VetError` — a named
-`reason`, never a bare bool — so a caller and a test can act on which gate
-failed. `learn.stage` (R4's staging path) calls it before a byte reaches disk;
-`wiki.Wiki.lint`'s `oversize` finding (R2) calls the same `size_violation`
-rather than a second reading of the budget rule. Tests: a good skill passes
-both gates; each violation class — secret, curl-pipe-bash, undeclared tool,
-missing self-check, oversize — rejects on its own, named.
+frontmatter schema check (below), a secret pattern (AWS/GitHub/Slack keys, an
+assigned `api_key`/`token`/`password` literal) anywhere in the SKILL.md or a
+script, `curl`/`wget` piped straight into a shell, a script that uses a tool
+(`network:fetch`, `filesystem:write`) the skill never declared under
+`allowed-tools`, or a script with no `# self-check:` marker naming how to
+verify it worked. Then the size lint: prose within `SKILL_TOKEN_BUDGET`
+(skills.py's config default), rejected with the exact overage when it isn't.
+Every violation raises `VetError` — a named `reason`, never a bare bool — so a
+caller and a test can act on which gate failed. `learn.stage` (R4's staging
+path) calls it before a byte reaches disk; `wiki.Wiki.lint`'s `oversize`
+finding (R2) calls the same `size_violation` rather than a second reading of
+the budget rule. Tests: a good skill passes both gates; each violation class —
+secret, curl-pipe-bash, undeclared tool, missing self-check, oversize —
+rejects on its own, named.
+
+The frontmatter parse (R4's `skills.validate_skill_md`, R5's
+`vetter.vet_frontmatter`) recognizes the agentskills.io base fields plus
+OpenJarvis's own `FIELD_MAPPING` (`model`, `tier`, `tags`, ... — already
+reaching dispatch's Router binding unchanged) plus the field-survey's P2
+extras (Blueprint §14, from OpenHuman/mercury): `triggers:` (senses-bus event
+patterns that would auto-run the skill — matched here, never executed, no
+lane in this repo runs one yet) and `allowed_tools:` (mercury's per-turn tool
+elevation, a separate list from the skill-wide `allowed-tools:`).
+`skills.skill_triggers`/`skill_allowed_tools` read them back typed (a list of
+strings, or `LibraryError` if they aren't); `vetter.vet_frontmatter` rejects
+any top-level field outside that recognized set, named `unknown-field`, and
+any list field over `MAX_LIST_FIELD_ITEMS`, named `oversize-list` — the same
+schema on both ends of the R4/R5 seam. Tests: the P2 extras parse as typed
+lists and default to `[]` when absent, a malformed one rejects named; the
+frontmatter gate passes a skill using all three P2 fields, rejects an unknown
+field and an oversize list, each named.
 
 **Code Mode (built)**: `src/hai_research/codemode.py` is the crystallize rule
 at runtime — the dsh mechanism taken for local models. A slow local model pays

@@ -14,7 +14,14 @@ from __future__ import annotations
 
 import re
 
-from .skills import SKILL_TOKEN_BUDGET, LibraryError, approx_tokens, split_frontmatter
+from .skills import (
+    KNOWN_FRONTMATTER_FIELDS,
+    MAX_LIST_FIELD_ITEMS,
+    SKILL_TOKEN_BUDGET,
+    LibraryError,
+    approx_tokens,
+    split_frontmatter,
+)
 
 _SECRET_PATTERNS = {
     "aws-access-key": re.compile(r"AKIA[0-9A-Z]{16}"),
@@ -70,11 +77,32 @@ def _declared_tools(front: dict) -> set[str]:
     return declared
 
 
+def vet_frontmatter(raw: str) -> None:
+    """The schema gate: only recognized fields, and no list past its budget.
+
+    Recognized = the agentskills.io base + OpenJarvis's own FIELD_MAPPING +
+    the field-survey P2 extras (``triggers``, ``allowed_tools``) — the same
+    set the R4 parse now types (``skills.KNOWN_FRONTMATTER_FIELDS``), so a
+    field this gate accepts is one the parse can also read back typed.
+    """
+    front, _ = split_frontmatter(raw)
+    unknown = set(front) - KNOWN_FRONTMATTER_FIELDS
+    if unknown:
+        raise VetError("unknown-field", f"{sorted(unknown)} not in the recognized SKILL.md schema")
+    for name, value in front.items():
+        if isinstance(value, list) and len(value) > MAX_LIST_FIELD_ITEMS:
+            raise VetError(
+                "oversize-list",
+                f"{name!r} has {len(value)} items, budget {MAX_LIST_FIELD_ITEMS}",
+            )
+
+
 def vet_static(raw: str, scripts: dict[str, str]) -> None:
-    """Secrets, curl-pipe-bash, undeclared tools, missing self-checks.
+    """Frontmatter schema, secrets, curl-pipe-bash, undeclared tools, missing self-checks.
 
     Raises on the first violation found, named by ``reason``.
     """
+    vet_frontmatter(raw)
     front, _ = split_frontmatter(raw)
     for path, text in {"SKILL.md": raw, **scripts}.items():
         for name, pattern in _SECRET_PATTERNS.items():

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from hai_research.skills import SKILL_TOKEN_BUDGET
-from hai_research.vetter import VetError, size_violation, vet, vet_static
+from hai_research.skills import MAX_LIST_FIELD_ITEMS, SKILL_TOKEN_BUDGET
+from hai_research.vetter import VetError, size_violation, vet, vet_frontmatter, vet_static
 
 GOOD_SKILL = (
     "---\nname: caddy-check\ndescription: Validate a Caddyfile\n"
@@ -52,6 +52,32 @@ def test_missing_self_check_rejects_named():
     with pytest.raises(VetError) as exc:
         vet_static(GOOD_SKILL, scripts)
     assert exc.value.reason == "no-self-check"
+
+
+def test_p2_extras_pass_the_frontmatter_gate():
+    raw = (
+        "---\nname: watch-inbox\ndescription: React to a new email\n"
+        'triggers: ["senses.email.received"]\nallowed_tools: ["network:fetch"]\n'
+        "model: local-large\n---\n\nBody.\n"
+    )
+    vet_frontmatter(raw)  # raises on any violation; none of these are unknown
+
+
+def test_unknown_field_rejects_named():
+    raw = "---\nname: ok\ndescription: x\nnotaspecfield: true\n---\nbody\n"
+    with pytest.raises(VetError) as exc:
+        vet_frontmatter(raw)
+    assert exc.value.reason == "unknown-field"
+    assert "notaspecfield" in exc.value.detail
+
+
+def test_oversize_list_rejects_named():
+    triggers = "[" + ", ".join(f'"t{i}"' for i in range(MAX_LIST_FIELD_ITEMS + 1)) + "]"
+    raw = f"---\nname: ok\ndescription: x\ntriggers: {triggers}\n---\nbody\n"
+    with pytest.raises(VetError) as exc:
+        vet_frontmatter(raw)
+    assert exc.value.reason == "oversize-list"
+    assert f"budget {MAX_LIST_FIELD_ITEMS}" in exc.value.detail
 
 
 def test_oversize_rejects_with_exact_overage():
