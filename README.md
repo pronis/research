@@ -207,4 +207,39 @@ install into a temp root loads as a `Library` with the shelf ignored, and every
 one of the 28 `SKILL.md` files parses with OpenJarvis's parser and passes both of
 R5's vetter gates — one parametrized case per skill, so a failure names it.
 
+**Blueprint slot 5, Knowledge — vault wiring (built)**: `src/hai_research/vault.py`
+indexes an Obsidian vault into `KnowledgeStore` through OpenJarvis's own
+`ObsidianConnector` — no parser of our own. `Data Mining/` (Spec 4's texting
+corpus) is excluded outright (`DEFAULT_EXCLUDE`); `publish:` frontmatter rides
+into row metadata unread — it gates the loci site build, never what reaches
+the AI's index, so the connector never becomes a second, silent publish
+switch. Every row carries provenance `vault:<folder>` (the vault-relative top
+directory, or `vault:` at the root), the same pattern `kb.py` uses for
+`research:<topic>`. `EXAMPLE_CONFIG` is the config example: vault path plus
+the exclude list. Tests build and tear down a synthetic vault under `tmp_path`
+— a `Data Mining/` note, a `publish: true` note, a `publish: false` note, a
+root note — and assert the excluded note never reaches the store, both
+publish states index identically, and each row's provenance names its folder.
+
+The Blueprint's open Gap on this slot ("transport of the REST plugin's `/mcp/`
+… versus OpenJarvis's bare MCP transport — verify") is closed:
+`tests/test_obsidian_mcp_contract.py` is a contract test against a FAKE server
+this repo authors to the plugin's documented shape (WebSearch, 2026-09-04, no
+live plugin reachable from this sandbox) — the Local REST API plugin's `/mcp/`
+endpoint speaks MCP **Streamable HTTP** (JSON-RPC over HTTP POST, `Authorization:
+Bearer <api-key>`, a response that may be plain JSON or SSE-framed).
+`openjarvis.mcp.transport.StreamableHTTPTransport` already implements exactly
+that contract end to end — Bearer auth, the dual-media `Accept` header,
+`Mcp-Session-Id`, and an SSE-body fallback — so wiring the connector's MCP
+tools needs no bridge and no new transport code, only pointing it at
+`http://127.0.0.1:27123/mcp/` with the plugin's own API key. The test drives a
+full `initialize()` + `list_tools()` handshake in both response encodings and
+confirms a missing bearer token is rejected, never silently passed.
+
+The real vault is never indexed by a task (hai-os RULES.md); that first run is
+the owner's, by hand, against `~/Documents/vault` with `EXAMPLE_CONFIG`'s
+exclude list, once he has pointed `ObsidianConnector` at the real path and
+confirmed the Local REST API plugin's token in his own environment — nothing
+here does it for him.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
