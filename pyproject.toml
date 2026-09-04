@@ -1,12 +1,18 @@
 [project]
 name = "hai-research"
 version = "0.1.0"
-description = "HAI OS research stack: local search + read (Fabric Spec 5, Stage 1)"
-requires-python = ">=3.11"
+description = "HAI OS research stack: local search + read, LLM-Wiki research operator (Fabric Spec 5, Stages 1-2)"
+# Upper bound comes from OpenJarvis, which caps at <3.14.
+requires-python = ">=3.11,<3.14"
 dependencies = [
     "ddgs>=9.0",
+    "openjarvis",
     "trafilatura>=2.0",
 ]
+
+[tool.uv.sources]
+# The EvolveJarvis worktree, checked out beside this repo (hai-os RULES.md): KnowledgeStore.
+openjarvis = { path = "../.wt/evolve" }
 
 [project.optional-dependencies]
 dev = [
