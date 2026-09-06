@@ -24,6 +24,13 @@ An empty inventory is a stranger's machine, where the whole catalog is a gap.
 Emitting all of it undifferentiated helps nobody, so the output is capped and
 the ranking degrades to the ordered starting set: with no repos and no configs
 to weigh, only load-bearing rank and setup count remain.
+
+``find_gaps``'s optional ``usage`` argument is the fifth observable, and the
+only one that comes from this user's own history rather than his current
+inventory: ``adoption.usage_observable`` turns "did he ever touch what he
+adopted" into a signed nudge per catalog id, so an entry he adopted and never
+used ranks below one he kept using if it ever resurfaces as a gap. Omitted,
+ranking is exactly what it was before this existed.
 """
 
 from __future__ import annotations
@@ -276,6 +283,7 @@ def _score(
     repo_languages: list[str],
     config_blobs: list[str],
     setups: tuple[str, ...],
+    usage_weight: float = 0.0,
 ) -> tuple[float, list[str]]:
     wanted = set(entry.languages)
     repos = sum(1 for lang in repo_languages if lang in wanted) if wanted else 0
@@ -290,6 +298,7 @@ def _score(
         + _W_SETUPS * carrying
         + _W_CONFIG * min(references, _CONFIG_CAP)
         + _W_REPOS * min(repos, _REPOS_CAP)
+        + usage_weight
     )
     observables = [
         f"missing_kind={entry.kind}",
@@ -299,6 +308,8 @@ def _score(
         f"setups_carrying={carrying}/{len(setups) or 1}",
         f"load_bearing={entry.load_bearing}",
     ]
+    if usage_weight:
+        observables.append(f"usage_observed={usage_weight:+g}")
     return score, observables
 
 
@@ -307,16 +318,20 @@ def find_gaps(
     catalog: Catalog | None = None,
     *,
     limit: int = DEFAULT_LIMIT,
+    usage: dict[str, float] | None = None,
 ) -> list[Gap]:
     """Everything in the reference catalog this inventory does not have, ranked.
 
     Deterministic: the score is a weighted sum of counted observables and ties
     break on the entry id, so the same inputs always give the same order.
+    ``usage`` is ``adoption.usage_observable``'s output, keyed by entry id;
+    omitted, this is unchanged from before that observable existed.
     """
     catalog = catalog if catalog is not None else load_catalog()
     present = _present(record)
     repo_languages = _repo_languages(record)
     config_blobs = _config_blobs(record)
+    usage = usage or {}
 
     gaps: list[Gap] = []
     for entry in catalog.entries:
@@ -327,6 +342,7 @@ def find_gaps(
             repo_languages=repo_languages,
             config_blobs=config_blobs,
             setups=catalog.setups,
+            usage_weight=usage.get(entry.id, 0.0),
         )
         gaps.append(
             Gap(
