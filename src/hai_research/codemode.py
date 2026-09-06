@@ -8,12 +8,14 @@ once.
 This is a **broker**, not a reuse of OpenJarvis's sandbox — that sandbox has no
 tool-callback channel, so "the tools still route through dispatch" would have
 nowhere to route. The program runs in a subprocess holding no tool objects, no
-network and no filesystem outside its working directory
-(``_codemode_child.py``); its only opening is an RPC channel of JSON lines back
-to this process, and every line is routed through the real ``ToolExecutor``, so
-capabilities, taint and the approval gate apply to each inner call exactly as
-they would to a call the model made itself. The allow-list narrows that further
-and is re-checked here, never trusted from the child.
+network, and no reading, writing or listing of any path outside its working
+directory (``_codemode_child.py``); its only opening is an RPC channel of JSON
+lines back to this process, and every line is routed through the real
+``ToolExecutor``, so capabilities, taint and the approval gate apply to each
+inner call exactly as they would to a call the model made itself. The
+allow-list narrows that further and is re-checked here, never trusted from the
+child. ``os.stat`` has no CPython audit event, so metadata about a path
+outside the workdir stays reachable no matter what the hook denies.
 
 The tool itself is ``requires_confirmation=True``: whatever the program does,
 running one is arbitrary code execution and the owner says yes to it once.

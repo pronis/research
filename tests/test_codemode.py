@@ -124,6 +124,35 @@ def test_a_direct_write_by_another_name_also_fails(recorder, tmp_path):
     assert list(outside.iterdir()) == []
 
 
+def test_listing_a_directory_outside_the_workdir_fails(recorder, tmp_path):
+    """os.listdir/os.scandir enumerate names without ever calling ``open``, so
+    they need their own audit-event check, not coverage from the open() one."""
+    workdir = tmp_path / "work"
+    broker = Broker(dispatch=recorder)
+
+    listed = broker.run("import os\nresult = os.listdir('/etc')\n", [], workdir=workdir)
+    scanned = broker.run(
+        "import os\nresult = [e.name for e in os.scandir('/etc')]\n", [], workdir=workdir
+    )
+
+    assert not listed.ok and "outside the working directory" in listed.error
+    assert not scanned.ok and "outside the working directory" in scanned.error
+
+
+def test_listing_the_workdir_and_stdlib_imports_still_work(recorder, tmp_path):
+    workdir = tmp_path / "work"
+    program = (
+        "import json, csv, zoneinfo, hashlib, os\n"
+        "open('here.txt', 'w').close()\n"
+        "result = os.listdir('.')\n"
+    )
+
+    outcome = Broker(dispatch=recorder).run(program, [], workdir=workdir)
+
+    assert outcome.ok, outcome.error
+    assert outcome.result == ["here.txt"]
+
+
 def test_a_workdir_write_is_allowed(recorder, tmp_path):
     """The floor is workdir-only, not read-only: a program may keep scratch."""
     workdir = tmp_path / "work"

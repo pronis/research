@@ -5,7 +5,10 @@ program on stdin. It holds no tool objects and no dispatcher — its only way to
 reach a tool is a JSON line on the RPC channel, which the broker answers after
 routing the call through the real ``ToolExecutor``. Everything the program
 could do *without* the channel is what the audit hook below denies: sockets,
-child processes, and any path outside the working directory.
+child processes, reading, writing or listing a path outside the working
+directory. ``os.stat`` and friends raise no audit event at all, so metadata
+about a path outside the workdir (does it exist, its size, its mtime) stays
+reachable regardless — the hook can only gate what CPython tells it about.
 
 Never imported by the package — it runs isolated, stdlib only.
 """
@@ -100,6 +103,15 @@ _WRITE_EVENTS = {
     "shutil.rmtree": 1,
 }
 
+# Path-taking events that only enumerate a directory's names, checked against
+# the same roots as a read ``open`` — ``os.stat`` has no audit event at all,
+# so metadata probing (existence, size, mtime) stays reachable outside the
+# workdir whatever this dict covers; this closes name enumeration, not that.
+_LISTDIR_EVENTS = {
+    "os.listdir": 1,
+    "os.scandir": 1,
+}
+
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
@@ -148,6 +160,12 @@ def _install_hook(workdir: str) -> None:
         if count is not None:
             for path in args[:count]:
                 if not _under(path, write_roots):
+                    raise Denied(f"cannot {event} {path!r}: outside the working directory")
+            return
+        count = _LISTDIR_EVENTS.get(event)
+        if count is not None:
+            for path in args[:count]:
+                if not _under(path, read_roots):
                     raise Denied(f"cannot {event} {path!r}: outside the working directory")
 
     sys.addaudithook(hook)
