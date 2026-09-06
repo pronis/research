@@ -284,4 +284,21 @@ the whole arc runs headless from a scripted callable — which is how
 `tests/test_scientist_session.py` drives it end to end over a synthetic home, a
 synthetic catalog, an in-process docs server and a scripted model.
 
+**S7: the bench bridge — a plan item is a claim, and hai-os's bench harness can
+test it.** `src/hai_research/scientist/bench.py` (installed as
+`hai-bench-bridge`) turns an accepted, staged S3 item into a plan for
+`hai-os/machine/bench/plan.py`: two harness variants holding the model fixed —
+the repo copy as it is, and the same copy with the item's skill added — over a
+task set scoped to the repos its own `repos_in_language=` evidence says it
+serves. Only a skill-kind item is expressible: hai-os's `HarnessVariant` writes
+its bundle into the repo copy alone, never under `~/.claude`, so a CLI, MCP
+server or plugin has no seam to carry it and is marked untestable with that
+reason rather than assumed good — the same honest-refusal shape as an empty
+task set or an unstaged item. Building the plan is data assembly only, S3's own
+rule one level up: nothing here shells out or calls a model. The bench run
+itself is the owner's own command, printed for him to run; `--ingest-report`
+reads a finished `report.md`'s `## Verdict` section back onto the same ledger
+entry S3 wrote, under a new `bench` key, so a claim ends as evidence — tested
+and how it went, or untested and why — never a shrug.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.
