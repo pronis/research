@@ -57,7 +57,6 @@ _DENIED_MODULES = frozenset(
         "ctypes",
         "mmap",
         "http",
-        "urllib",
         "ftplib",
         "smtplib",
         "imaplib",
@@ -71,6 +70,14 @@ _DENIED_MODULES = frozenset(
         "pty",
     }
 )
+
+# Submodules denied by exact dotted name rather than by root package: the rest
+# of their package (``urllib.parse``, ``.error``, ``.response``) is pure string
+# and data handling that ``pathlib``, ``mimetypes`` and others import for free,
+# so denying the whole root package broke honest stdlib use for no security
+# gain. ``urllib.robotparser`` needs no entry of its own — it does
+# ``import urllib.request`` itself, and that import is the one denied here.
+_DENIED_SUBMODULES = frozenset({"urllib.request"})
 
 # Path-taking events that mutate the filesystem, with how many leading
 # arguments are paths.
@@ -122,8 +129,9 @@ def _install_hook(workdir: str) -> None:
         if event.startswith(_DENIED_PREFIXES):
             raise Denied(f"{event} is not available to a Code Mode program")
         if event == "import":
-            root = str(args[0]).split(".")[0]
-            if root in _DENIED_MODULES:
+            name = str(args[0])
+            root = name.split(".")[0]
+            if root in _DENIED_MODULES or name in _DENIED_SUBMODULES:
                 raise Denied(f"importing '{args[0]}' is not available to a Code Mode program")
             return
         if event == "open":

@@ -171,6 +171,33 @@ def test_a_direct_socket_fails_and_the_server_sees_nothing(recorder, make_server
     assert reached == []
 
 
+def test_a_pure_submodule_of_a_denied_root_is_not_collateral(recorder):
+    """``urllib.parse`` is string handling; ``pathlib`` needs it to import at
+    all. Denying the whole ``urllib`` root broke that for no security gain."""
+    broker = Broker(dispatch=recorder)
+
+    via_pathlib = broker.run("from pathlib import Path\nresult = str(Path('.'))", [])
+    direct = broker.run("import urllib.parse\nresult = urllib.parse.quote('a b')", [])
+
+    assert via_pathlib.ok, via_pathlib.error
+    assert direct.ok, direct.error
+    assert direct.result == "a%20b"
+
+
+def test_the_network_reaching_submodule_stays_denied(recorder):
+    """``urllib.request`` is the part of the package that actually opens a
+    connection; only it is refused, by exact dotted name."""
+    broker = Broker(dispatch=recorder)
+
+    direct = broker.run("import urllib.request\nresult = 1", [])
+    # robotparser fetches robots.txt with urllib.request internally, so the
+    # same denial reaches it without a deny-list entry of its own.
+    via_robotparser = broker.run("import urllib.robotparser\nresult = 1", [])
+
+    assert not direct.ok and "importing 'urllib.request'" in direct.error
+    assert not via_robotparser.ok and "importing 'urllib.request'" in via_robotparser.error
+
+
 def test_spawning_a_process_fails(recorder):
     """A child process would run outside the audit hook — deny it at the door."""
     broker = Broker(dispatch=recorder)
