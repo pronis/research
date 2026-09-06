@@ -170,6 +170,42 @@ def test_lint_flags_oversize_pages(tmp_path):
     assert not any(f.kind == "oversize" for f in wiki.lint(token_budget=10_000))
 
 
+def test_seen_log_dedupes_the_same_finding_across_separate_runs(tmp_path):
+    root = tmp_path / "review"
+    claim = make_claim("Python 3.13 ships a JIT", source_url=DOCS, key="jit")
+    wiki_a = Wiki(root)
+    assert wiki_a.ingest(page(), [claim]) == [Outcome.ADDED]
+
+    # A fresh Wiki over the same directory, loading the page back from disk,
+    # simulates a second, later run rather than reusing in-memory state.
+    wiki_b = Wiki(root)
+    reloaded = wiki_b.load("releases")
+    repeated = make_claim(
+        "Python 3.13 ships a JIT", source_url=DOCS, key="jit", retrieved_at="2026-09-05"
+    )
+    assert wiki_b.ingest(reloaded, [repeated]) == [Outcome.DUPLICATE]
+    assert len(wiki_b.load("releases").claims) == 1
+
+
+def test_seen_log_does_not_suppress_a_genuinely_new_finding(tmp_path):
+    wiki = Wiki(tmp_path / "review")
+    first = make_claim("Python 3.13 ships a JIT", source_url=DOCS, key="jit")
+    second = make_claim("Python 3.13 removed the GIL", source_url=DOCS, key="gil")
+    assert wiki.ingest(page(), [first, second]) == [Outcome.ADDED, Outcome.ADDED]
+
+
+def test_seen_log_dedupes_a_keyless_claim(tmp_path):
+    # No key and no source_url: today's _predecessor requires a key, so
+    # nothing but byte-identical text stops this from being added forever.
+    wiki = Wiki(tmp_path / "review")
+    claim = make_claim("Someone mentioned 3.14 is coming")
+    repeat = make_claim("  someone MENTIONED 3.14 is coming  ")
+    assert claim.key is None and repeat.key is None
+    assert wiki.ingest(page(), [claim]) == [Outcome.ADDED]
+    assert wiki.ingest(wiki.load("releases"), [repeat]) == [Outcome.DUPLICATE]
+    assert len(wiki.load("releases").claims) == 1
+
+
 def test_reverification_is_estimated_not_run():
     p = page()
     p.add(make_claim("a", source_url=DOCS, key="a"))

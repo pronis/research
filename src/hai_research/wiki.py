@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime
 from enum import Enum
 from pathlib import Path
 
+from .review import ReviewDir
 from .vetter import size_violation
 
 QUOTED = "quoted"
@@ -345,12 +346,61 @@ class ReverifyEstimate:
     est_tokens: int
 
 
+def claim_identity(claim: Claim) -> str:
+    """Stable cross-run identity: normalized text plus source URL.
+
+    Never the raw `text` (the model's phrasing of the same fact varies run
+    to run) and never `key` (a background/prospecting proposal has none
+    until a page decides one) — this is the one thing that stays constant
+    when the same finding is surfaced again.
+    """
+    normalized = re.sub(r"\s+", " ", claim.text.strip().lower())
+    raw = f"{normalized}\x1f{claim.source_url or ''}"
+    return hashlib.sha1(raw.encode()).hexdigest()
+
+
+class SeenLog:
+    """Persistent record of accepted claim identities, consulted before a
+    new one is proposed.
+
+    Backed by `review.ReviewDir` — the same git-backed per-pass mechanism
+    every other background draft lands on — rather than a third store; a
+    read is a plain file read (a lookup, not a search), a write is one
+    `ReviewDir.write` commit.
+    """
+
+    _KIND = "claims"
+    _FILE = "seen.txt"
+
+    def __init__(self, root: str | Path) -> None:
+        self._root = Path(root)
+
+    def _path(self) -> Path:
+        return self._root / self._KIND / self._FILE
+
+    def _ids(self) -> set[str]:
+        path = self._path()
+        if not path.exists():
+            return set()
+        return set(path.read_text().splitlines())
+
+    def seen(self, claim: Claim) -> bool:
+        return claim_identity(claim) in self._ids()
+
+    def record(self, claim: Claim) -> None:
+        ids = self._ids()
+        ids.add(claim_identity(claim))
+        content = "\n".join(sorted(ids)) + "\n"
+        ReviewDir(self._root).write(self._KIND, self._FILE, content, note="claim accepted")
+
+
 class Wiki:
     """Pages under one review directory — drafts, never the vault itself."""
 
     def __init__(self, review_dir: str | Path) -> None:
         self.root = Path(review_dir)
         self.root.mkdir(parents=True, exist_ok=True)
+        self.seen = SeenLog(self.root / ".seen")
 
     def path(self, slug: str) -> Path:
         return self.root / f"{slug}.md"
@@ -369,7 +419,15 @@ class Wiki:
         return path
 
     def ingest(self, page: Page, claims: list[Claim], *, on: str | None = None) -> list[Outcome]:
-        outcomes = [page.add(c, on=on) for c in claims]
+        outcomes = []
+        for c in claims:
+            if self.seen.seen(c):
+                outcomes.append(Outcome.DUPLICATE)
+                continue
+            outcome = page.add(c, on=on)
+            if outcome != Outcome.REJECTED:
+                self.seen.record(c)
+            outcomes.append(outcome)
         self.save(page)
         return outcomes
 
