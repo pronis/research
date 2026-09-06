@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+# S0's default output: a real machine inventory, never committed.
+/var/

@@ -22,6 +22,7 @@ dev = [
 
 [project.scripts]
 hai-changes = "hai_research.hai_changes:main"
+hai-inventory = "hai_research.scientist.inventory:main"
 
 [build-system]
 requires = ["hatchling"]
