@@ -26,6 +26,9 @@ hai-inventory = "hai_research.scientist.inventory:main"
 hai-gaps = "hai_research.scientist.gaps:main"
 hai-interview = "hai_research.scientist.interview:main"
 hai-plan = "hai_research.scientist.plan:main"
+hai-populate = "hai_research.scientist.populate:main"
+hai-adoption = "hai_research.scientist.adoption:main"
+hai-scientist = "hai_research.scientist.__main__:main"
 
 [build-system]
 requires = ["hatchling"]

@@ -242,4 +242,34 @@ exclude list, once he has pointed `ObsidianConnector` at the real path and
 confirmed the Local REST API plugin's token in his own environment — nothing
 here does it for him.
 
+**The scientist — one command over S0-S5 (built)**: `scripts/scientist.py`
+(installed as `hai-scientist`) is the owner's surface for the whole arc. It scans
+the machine (S0), shows what it found and what a setup like this usually has and
+this one does not (S1), interviews about the gaps (S2), presents the ranked plan
+and takes accept / reject / skip per item (S3), drafts the accepted skill-shaped
+ones into the library's `staged/` (S3.5), and reports what changed, what is
+staged awaiting approval, and the install lines to run by hand for the rest.
+
+```
+python3 scripts/scientist.py --scan-only     # the periodic checkup: S0 + S1, no questions
+python3 scripts/scientist.py --library ~/.claude/skills   # the full arc
+python3 scripts/scientist.py --library ~/.claude/skills --approve <name>   # activate one staged skill
+```
+
+Nothing is installed, activated or changed without an explicit accept, and the
+run says so before its first question. The most it can write is a *staged*
+skill, which stays inert until `--approve` moves it.
+
+Interruptible: every finished phase lands in `<workdir>/session.json` and every
+decision lands in S3's ledger as it is made, so re-running the same command
+resumes at the first unfinished phase and, inside the plan, at the first
+undecided item — never re-asking. `--skip <phase>` drops any phase, `--restart`
+forgets the session. Each phase declares the paths it may write in
+`DECLARED_WRITES`, and the driver checks that declaration against the filesystem
+before marking the phase done, so a phase that strays raises instead of being
+caught later. Interaction is plain stdin/stdout behind an injected `Console`, so
+the whole arc runs headless from a scripted callable — which is how
+`tests/test_scientist_session.py` drives it end to end over a synthetic home, a
+synthetic catalog, an in-process docs server and a scripted model.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.

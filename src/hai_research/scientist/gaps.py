@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any
 
 from hai_research.skills import split_frontmatter
+from hai_research.taint import TAINT
 
 SEED = Path(__file__).resolve().parents[3] / "seed"
 CATALOG_FILE = SEED / "catalog" / "catalog.json"
@@ -93,6 +94,10 @@ class CatalogEntry:
     undo: str = ""
     load_bearing: int = MIN_LOAD_BEARING
     why: str = ""
+    # The vendor's own documentation, when a note declares it. Only a
+    # skill-shaped entry needs it: S3.5 drafts from primary docs, and without
+    # one there is nothing for `learn` to read.
+    docs: tuple[str, ...] = ()
     # Written down, shown, branched on never.
     annotations: dict[str, Any] = field(default_factory=dict)
 
@@ -131,6 +136,13 @@ class Gap:
             "install": self.install,
             "undo": self.undo,
             "annotations": self.entry.annotations,
+            # `plan._source_evidence` reads these back as the item's primary
+            # docs; they are the vendor's pages, so the stamp is theirs too.
+            **(
+                {"sources": [{"url": u, "taint": TAINT} for u in self.entry.docs]}
+                if self.entry.docs
+                else {}
+            ),
         }
 
 
@@ -202,6 +214,7 @@ def _entry_from(generated: dict, note: tuple[dict, str] | None, entry_id: str) -
         install=install,
         undo=undo,
         load_bearing=_load_bearing(front.get("load_bearing"), where=entry_id),
+        docs=_strings(front.get("docs") or generated.get("docs")),
         why=why,
         annotations=annotations,
     )
