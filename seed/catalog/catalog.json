@@ -1,0 +1,962 @@
+{
+  "entries": [
+    {
+      "config_markers": [
+        "bun"
+      ],
+      "description": "",
+      "install": "curl -fsSL https://bun.sh/install | bash",
+      "kind": "cli",
+      "languages": [],
+      "name": "bun",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.bun"
+    },
+    {
+      "config_markers": [
+        "claude"
+      ],
+      "description": "",
+      "install": "curl -fsSL https://claude.ai/install.sh | bash",
+      "kind": "cli",
+      "languages": [],
+      "name": "claude",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.local/bin/claude"
+    },
+    {
+      "config_markers": [
+        "cmake"
+      ],
+      "description": "",
+      "install": "apt install cmake",
+      "kind": "cli",
+      "languages": [],
+      "name": "cmake",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove cmake"
+    },
+    {
+      "config_markers": [
+        "codegraph"
+      ],
+      "description": "",
+      "install": "npm i -g @codegraph/cli",
+      "kind": "cli",
+      "languages": [],
+      "name": "codegraph",
+      "setups": [
+        "alex"
+      ],
+      "undo": "npm rm -g @codegraph/cli"
+    },
+    {
+      "config_markers": [
+        "curl"
+      ],
+      "description": "",
+      "install": "apt install curl",
+      "kind": "cli",
+      "languages": [],
+      "name": "curl",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove curl"
+    },
+    {
+      "config_markers": [
+        "docker"
+      ],
+      "description": "",
+      "install": "apt install docker.io",
+      "kind": "cli",
+      "languages": [],
+      "name": "docker",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove docker.io"
+    },
+    {
+      "config_markers": [
+        "fd"
+      ],
+      "description": "",
+      "install": "apt install fd-find",
+      "kind": "cli",
+      "languages": [],
+      "name": "fd",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove fd-find"
+    },
+    {
+      "config_markers": [
+        "ffmpeg"
+      ],
+      "description": "",
+      "install": "apt install ffmpeg",
+      "kind": "cli",
+      "languages": [],
+      "name": "ffmpeg",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove ffmpeg"
+    },
+    {
+      "config_markers": [
+        "gcc"
+      ],
+      "description": "",
+      "install": "apt install build-essential",
+      "kind": "cli",
+      "languages": [],
+      "name": "gcc",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove build-essential"
+    },
+    {
+      "config_markers": [
+        "gh"
+      ],
+      "description": "",
+      "install": "apt install gh  # cli.github.com",
+      "kind": "cli",
+      "languages": [],
+      "name": "gh",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove gh"
+    },
+    {
+      "config_markers": [
+        "git"
+      ],
+      "description": "",
+      "install": "apt install git",
+      "kind": "cli",
+      "languages": [],
+      "name": "git",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove git"
+    },
+    {
+      "config_markers": [
+        "jq"
+      ],
+      "description": "",
+      "install": "apt install jq",
+      "kind": "cli",
+      "languages": [],
+      "name": "jq",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove jq"
+    },
+    {
+      "config_markers": [
+        "node"
+      ],
+      "description": "",
+      "install": "apt install nodejs",
+      "kind": "cli",
+      "languages": [
+        "JavaScript"
+      ],
+      "name": "node",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove nodejs"
+    },
+    {
+      "config_markers": [
+        "npm"
+      ],
+      "description": "",
+      "install": "apt install npm",
+      "kind": "cli",
+      "languages": [],
+      "name": "npm",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove npm"
+    },
+    {
+      "config_markers": [
+        "ollama"
+      ],
+      "description": "",
+      "install": "curl -fsSL https://ollama.com/install.sh | sh",
+      "kind": "cli",
+      "languages": [],
+      "name": "ollama",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.ollama /usr/local/bin/ollama"
+    },
+    {
+      "config_markers": [
+        "python3"
+      ],
+      "description": "",
+      "install": "apt install python3",
+      "kind": "cli",
+      "languages": [],
+      "name": "python3",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove python3"
+    },
+    {
+      "config_markers": [
+        "rg"
+      ],
+      "description": "",
+      "install": "apt install ripgrep",
+      "kind": "cli",
+      "languages": [],
+      "name": "rg",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove ripgrep"
+    },
+    {
+      "config_markers": [
+        "sqlite3"
+      ],
+      "description": "",
+      "install": "apt install sqlite3",
+      "kind": "cli",
+      "languages": [],
+      "name": "sqlite3",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove sqlite3"
+    },
+    {
+      "config_markers": [
+        "tmux"
+      ],
+      "description": "",
+      "install": "apt install tmux",
+      "kind": "cli",
+      "languages": [],
+      "name": "tmux",
+      "setups": [
+        "alex"
+      ],
+      "undo": "apt remove tmux"
+    },
+    {
+      "config_markers": [
+        "uv"
+      ],
+      "description": "",
+      "install": "curl -LsSf https://astral.sh/uv/install.sh | sh",
+      "kind": "cli",
+      "languages": [],
+      "name": "uv",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.local/bin/uv ~/.local/share/uv"
+    },
+    {
+      "config_markers": [
+        "anneal_memory",
+        "mcp__anneal_memory__"
+      ],
+      "description": "",
+      "install": "claude mcp add anneal_memory -- uvx ...  # args from that server's README",
+      "kind": "mcp_server",
+      "languages": [],
+      "name": "anneal_memory",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude mcp remove anneal_memory"
+    },
+    {
+      "config_markers": [
+        "codegraph",
+        "mcp__codegraph__"
+      ],
+      "description": "",
+      "install": "claude mcp add codegraph -- codegraph ...  # args from that server's README",
+      "kind": "mcp_server",
+      "languages": [],
+      "name": "codegraph",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude mcp remove codegraph"
+    },
+    {
+      "config_markers": [
+        "mcp-image",
+        "mcp__mcp-image__"
+      ],
+      "description": "",
+      "install": "claude mcp add mcp-image -- npx ...  # args from that server's README",
+      "kind": "mcp_server",
+      "languages": [],
+      "name": "mcp-image",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude mcp remove mcp-image"
+    },
+    {
+      "config_markers": [
+        "playwright",
+        "mcp__playwright__"
+      ],
+      "description": "",
+      "install": "claude mcp add playwright -- npx ...  # args from that server's README",
+      "kind": "mcp_server",
+      "languages": [],
+      "name": "playwright",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude mcp remove playwright"
+    },
+    {
+      "config_markers": [
+        "arscontexta"
+      ],
+      "description": "Conversational derivation engine \u2014 generate agent-native memory architecture from natural conversation. 15 kernel primitives, 26 commands, 17 feature blocks, 3 presets.",
+      "install": "claude plugin install arscontexta@agenticnotetaking",
+      "kind": "plugin",
+      "languages": [],
+      "name": "arscontexta",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall arscontexta"
+    },
+    {
+      "config_markers": [
+        "batman"
+      ],
+      "description": "Stops you wasting time. Not on bad code \u2014 on the wrong project, the feature nobody asked for, the bug you've been losing to for two hours, and the job an AI was never going to do well.",
+      "install": "claude plugin install batman@batman",
+      "kind": "plugin",
+      "languages": [],
+      "name": "batman",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall batman"
+    },
+    {
+      "config_markers": [
+        "caveman"
+      ],
+      "description": "Ultra-compressed communication mode. Cuts 65% of output tokens (measured) while keeping full technical accuracy by speaking like a caveman.",
+      "install": "claude plugin install caveman@caveman",
+      "kind": "plugin",
+      "languages": [],
+      "name": "caveman",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall caveman"
+    },
+    {
+      "config_markers": [
+        "claude-md-management"
+      ],
+      "description": "Tools to maintain and improve CLAUDE.md files - audit quality, capture session learnings, and keep project memory current.",
+      "install": "claude plugin install claude-md-management@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [],
+      "name": "claude-md-management",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall claude-md-management"
+    },
+    {
+      "config_markers": [
+        "claude-office"
+      ],
+      "description": "Ingram Office vault plugin: activity tracking, aggregation, and retrospectives. Flow: /setup-identity (once) \u2192 sessions auto-log to team/<you>/activity/activity.md \u2192 /aggregate builds project status \u2192 /check-in gives you a personal briefing \u2192 /retro for weekly synthesis.",
+      "install": "claude plugin install claude-office@ingram-technologies",
+      "kind": "plugin",
+      "languages": [],
+      "name": "claude-office",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall claude-office"
+    },
+    {
+      "config_markers": [
+        "context7"
+      ],
+      "description": "Upstash Context7 MCP server for up-to-date documentation lookup. Connects to Context7's hosted remote MCP server (https://mcp.context7.com/mcp) \u2014 no local Node.js or npx required \u2014 to pull version-specific documentation and code examples directly from source repositories into your LLM context. Works anonymously out of the box; set CONTEXT7_API_KEY for higher rate limits.",
+      "install": "claude plugin install context7@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [
+        "JavaScript"
+      ],
+      "name": "context7",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall context7"
+    },
+    {
+      "config_markers": [
+        "dora"
+      ],
+      "description": "DORA (Regulation (EU) 2022/2554) compliance advisor for EU financial entities \u2014 ICT risk management framework, incident classification and reporting, TLPT, ICT third-party risk, Register of Information, and all adopted RTS/ITS with article-level citations.",
+      "install": "claude plugin install dora@grc-skills",
+      "kind": "plugin",
+      "languages": [],
+      "name": "dora",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall dora"
+    },
+    {
+      "config_markers": [
+        "feature-dev"
+      ],
+      "description": "Comprehensive feature development workflow with specialized agents for codebase exploration, architecture design, and quality review",
+      "install": "claude plugin install feature-dev@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [],
+      "name": "feature-dev",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall feature-dev"
+    },
+    {
+      "config_markers": [
+        "frontend-design"
+      ],
+      "description": "Frontend design skill for UI/UX implementation",
+      "install": "claude plugin install frontend-design@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [],
+      "name": "frontend-design",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall frontend-design"
+    },
+    {
+      "config_markers": [
+        "ghost"
+      ],
+      "description": "Enterprise grade AI-native application security scanning, validation, and remediation",
+      "install": "claude plugin install ghost@ghost-security",
+      "kind": "plugin",
+      "languages": [],
+      "name": "ghost",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall ghost"
+    },
+    {
+      "config_markers": [
+        "lua-lsp"
+      ],
+      "description": "",
+      "install": "claude plugin install lua-lsp@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [
+        "Lua"
+      ],
+      "name": "lua-lsp",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall lua-lsp"
+    },
+    {
+      "config_markers": [
+        "obsidian"
+      ],
+      "description": "Create and edit Obsidian vault files including Markdown, Bases, and Canvas. Use when working with .md, .base, or .canvas files in an Obsidian vault.",
+      "install": "claude plugin install obsidian@obsidian-skills",
+      "kind": "plugin",
+      "languages": [],
+      "name": "obsidian",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall obsidian"
+    },
+    {
+      "config_markers": [
+        "pai"
+      ],
+      "description": "Install and configure Daniel Miessler's Personal AI Infrastructure (PAI) with guided identity customization, symlinked user data, and upgrade support",
+      "install": "claude plugin install pai@claude-buddy-marketplace",
+      "kind": "plugin",
+      "languages": [],
+      "name": "pai",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall pai"
+    },
+    {
+      "config_markers": [
+        "ponytail"
+      ],
+      "description": "Lazy senior dev mode. Forces the simplest, shortest solution that actually works: YAGNI, stdlib first, no unrequested abstractions.",
+      "install": "claude plugin install ponytail@ponytail",
+      "kind": "plugin",
+      "languages": [],
+      "name": "ponytail",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall ponytail"
+    },
+    {
+      "config_markers": [
+        "pyright-lsp"
+      ],
+      "description": "",
+      "install": "claude plugin install pyright-lsp@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [
+        "Python"
+      ],
+      "name": "pyright-lsp",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall pyright-lsp"
+    },
+    {
+      "config_markers": [
+        "superpowers"
+      ],
+      "description": "Core skills library for Claude Code: TDD, debugging, collaboration patterns, and proven techniques",
+      "install": "claude plugin install superpowers@superpowers-marketplace",
+      "kind": "plugin",
+      "languages": [],
+      "name": "superpowers",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall superpowers"
+    },
+    {
+      "config_markers": [
+        "typescript-lsp"
+      ],
+      "description": "",
+      "install": "claude plugin install typescript-lsp@claude-plugins-official",
+      "kind": "plugin",
+      "languages": [
+        "TypeScript"
+      ],
+      "name": "typescript-lsp",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall typescript-lsp"
+    },
+    {
+      "config_markers": [
+        "warp"
+      ],
+      "description": "Warp terminal integration for Claude Code - native notifications, and more to come",
+      "install": "claude plugin install warp@claude-code-warp",
+      "kind": "plugin",
+      "languages": [],
+      "name": "warp",
+      "setups": [
+        "alex"
+      ],
+      "undo": "claude plugin uninstall warp"
+    },
+    {
+      "config_markers": [
+        "agent-md-refactor"
+      ],
+      "description": "Refactor bloated AGENTS.md, CLAUDE.md, or similar agent instruction files to follow progressive disclosure principles. Splits monolithic files into organized, linked documentation.",
+      "install": "cp -r seed/skills/agent-md-refactor ~/.claude/skills/agent-md-refactor",
+      "kind": "skill",
+      "languages": [],
+      "name": "agent-md-refactor",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/agent-md-refactor"
+    },
+    {
+      "config_markers": [
+        "backend-to-frontend-handoff-docs"
+      ],
+      "description": "Create API handoff documentation for frontend developers. Use when backend work is complete and needs to be documented for frontend integration, or user says 'create handoff', 'document API', 'frontend handoff', or 'API documentation'.",
+      "install": "cp -r seed/skills/backend-to-frontend-handoff-docs ~/.claude/skills/backend-to-frontend-handoff-docs",
+      "kind": "skill",
+      "languages": [],
+      "name": "backend-to-frontend-handoff-docs",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/backend-to-frontend-handoff-docs"
+    },
+    {
+      "config_markers": [
+        "codebase-design"
+      ],
+      "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary. Vocabulary and design only \u2014 not for applying the refactor (use writing-code) or hunting over-engineering (use ponytail:ponytail-audit).",
+      "install": "cp -r seed/skills/codebase-design ~/.claude/skills/codebase-design",
+      "kind": "skill",
+      "languages": [],
+      "name": "codebase-design",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/codebase-design"
+    },
+    {
+      "config_markers": [
+        "commit-work"
+      ],
+      "description": "Create high-quality git commits: review/stage intended changes, split into logical commits, and write clear commit messages (including Conventional Commits). Use when the user asks to commit, stage changes, or split work into multiple commits. Covers the full stage-and-split workflow; for compressed message wording alone use caveman:caveman-commit.",
+      "install": "cp -r seed/skills/commit-work ~/.claude/skills/commit-work",
+      "kind": "skill",
+      "languages": [],
+      "name": "commit-work",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/commit-work"
+    },
+    {
+      "config_markers": [
+        "crafting-effective-readmes"
+      ],
+      "description": "Use when writing or improving README files. Not all READMEs are the same \u2014 provides templates and guidance matched to your audience and project type. Not for general prose editing (use writing-clearly-and-concisely).",
+      "install": "cp -r seed/skills/crafting-effective-readmes ~/.claude/skills/crafting-effective-readmes",
+      "kind": "skill",
+      "languages": [],
+      "name": "crafting-effective-readmes",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/crafting-effective-readmes"
+    },
+    {
+      "config_markers": [
+        "domain-name-brainstormer"
+      ],
+      "description": "Generates creative domain name ideas for your project and checks availability across multiple TLDs (.com, .io, .dev, .ai, etc.). Saves hours of brainstorming and manual checking.",
+      "install": "cp -r seed/skills/domain-name-brainstormer ~/.claude/skills/domain-name-brainstormer",
+      "kind": "skill",
+      "languages": [],
+      "name": "domain-name-brainstormer",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/domain-name-brainstormer"
+    },
+    {
+      "config_markers": [
+        "excalidraw"
+      ],
+      "description": "Use when working with *.excalidraw or *.excalidraw.json files, user mentions diagrams/flowcharts, or requests architecture visualization - delegates all Excalidraw operations to subagents to prevent context exhaustion from verbose JSON (single files: 4k-22k tokens, can exceed read limits)",
+      "install": "cp -r seed/skills/excalidraw ~/.claude/skills/excalidraw",
+      "kind": "skill",
+      "languages": [],
+      "name": "excalidraw",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/excalidraw"
+    },
+    {
+      "config_markers": [
+        "find-skills"
+      ],
+      "description": "Helps users discover and install agent skills when they ask questions like \"how do I do X\", \"find a skill for X\", \"is there a skill that can...\", or express interest in extending capabilities. This skill should be used when the user is looking for functionality that might exist as an installable skill. Also use proactively, without being asked: when a task is substantial enough to warrant a dedicated skill and no installed skill covers it, search for an installable one before improvising the workflow from scratch. Not for judging a skill already installed (use skill-judge).",
+      "install": "cp -r seed/skills/find-skills ~/.claude/skills/find-skills",
+      "kind": "skill",
+      "languages": [],
+      "name": "find-skills",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/find-skills"
+    },
+    {
+      "config_markers": [
+        "graphify"
+      ],
+      "description": "",
+      "install": "cp -r seed/skills/graphify ~/.claude/skills/graphify",
+      "kind": "skill",
+      "languages": [],
+      "name": "graphify",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/graphify"
+    },
+    {
+      "config_markers": [
+        "grill-with-docs"
+      ],
+      "description": "A relentless interview to sharpen a plan or design, which also creates docs (ADR's and glossary) as we go.",
+      "install": "cp -r seed/skills/grill-with-docs ~/.claude/skills/grill-with-docs",
+      "kind": "skill",
+      "languages": [],
+      "name": "grill-with-docs",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/grill-with-docs"
+    },
+    {
+      "config_markers": [
+        "grilling"
+      ],
+      "description": "Grill the user relentlessly about a plan, decision, or idea that already exists. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases. Not for eliciting requirements that are still vague (use requirements-clarity) or exploring a design from scratch (use superpowers:brainstorming).",
+      "install": "cp -r seed/skills/grilling ~/.claude/skills/grilling",
+      "kind": "skill",
+      "languages": [],
+      "name": "grilling",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/grilling"
+    },
+    {
+      "config_markers": [
+        "improve-codebase-architecture"
+      ],
+      "description": "Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick.",
+      "install": "cp -r seed/skills/improve-codebase-architecture ~/.claude/skills/improve-codebase-architecture",
+      "kind": "skill",
+      "languages": [],
+      "name": "improve-codebase-architecture",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/improve-codebase-architecture"
+    },
+    {
+      "config_markers": [
+        "meeting-notes"
+      ],
+      "description": "Turn raw meeting notes, transcripts, or audio summaries into structured minutes with decisions, action items, and owners. Use when the user has a transcript or messy notes to clean up, asks for meeting minutes or a standup/client/project-review summary, or wants action items extracted. Not for writing vault notes in the owner's voice (use personal-writing-style).",
+      "install": "cp -r seed/skills/meeting-notes ~/.claude/skills/meeting-notes",
+      "kind": "skill",
+      "languages": [],
+      "name": "meeting-notes",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/meeting-notes"
+    },
+    {
+      "config_markers": [
+        "personal-writing-style"
+      ],
+      "description": "Write or edit prose in the owner's voice \u2014 journal, vault notes, essays. Triggers: 'like me', 'in my style', 'for my vault', or editing a note in an Obsidian vault. Not for code, commits, PRs, or work docs \u2014 those stay normal register (use writing-clearly-and-concisely).",
+      "install": "cp -r seed/skills/personal-writing-style ~/.claude/skills/personal-writing-style",
+      "kind": "skill",
+      "languages": [],
+      "name": "personal-writing-style",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/personal-writing-style"
+    },
+    {
+      "config_markers": [
+        "react-dev"
+      ],
+      "description": "",
+      "install": "cp -r seed/skills/react-dev ~/.claude/skills/react-dev",
+      "kind": "skill",
+      "languages": [
+        "TypeScript"
+      ],
+      "name": "react-dev",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/react-dev"
+    },
+    {
+      "config_markers": [
+        "requirements-clarity"
+      ],
+      "description": "Clarify ambiguous requirements through focused dialogue before implementation. Use when requirements are unclear, features are complex (>2 days), or involve cross-team coordination. Ask two core questions - Why? (YAGNI check) and Simpler? (KISS check) - to ensure clarity before coding. Not for stress-testing a plan the user already has (use grilling).",
+      "install": "cp -r seed/skills/requirements-clarity ~/.claude/skills/requirements-clarity",
+      "kind": "skill",
+      "languages": [],
+      "name": "requirements-clarity",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/requirements-clarity"
+    },
+    {
+      "config_markers": [
+        "research"
+      ],
+      "description": "Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent. Not for quick lookups answered inline (use WebSearch) or library docs (use Context7).",
+      "install": "cp -r seed/skills/research ~/.claude/skills/research",
+      "kind": "skill",
+      "languages": [],
+      "name": "research",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/research"
+    },
+    {
+      "config_markers": [
+        "resolving-merge-conflicts"
+      ],
+      "description": "Use when you need to resolve an in-progress git merge/rebase conflict.",
+      "install": "cp -r seed/skills/resolving-merge-conflicts ~/.claude/skills/resolving-merge-conflicts",
+      "kind": "skill",
+      "languages": [],
+      "name": "resolving-merge-conflicts",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/resolving-merge-conflicts"
+    },
+    {
+      "config_markers": [
+        "session-handoff"
+      ],
+      "description": "Create or resume a session handoff document. Triggers: create handoff, save state, I need to pause, context is getting full, load handoff, resume from. Not for writing project docs or a README (use crafting-effective-readmes).",
+      "install": "cp -r seed/skills/session-handoff ~/.claude/skills/session-handoff",
+      "kind": "skill",
+      "languages": [],
+      "name": "session-handoff",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/session-handoff"
+    },
+    {
+      "config_markers": [
+        "ship-learn-next"
+      ],
+      "description": "Transform learning content (like YouTube transcripts, articles, tutorials) into actionable implementation plans using the Ship-Learn-Next framework. Use when user wants to turn advice, lessons, or educational content into concrete action steps, reps, or a learning quest.",
+      "install": "cp -r seed/skills/ship-learn-next ~/.claude/skills/ship-learn-next",
+      "kind": "skill",
+      "languages": [],
+      "name": "ship-learn-next",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/ship-learn-next"
+    },
+    {
+      "config_markers": [
+        "skill-judge"
+      ],
+      "description": "",
+      "install": "cp -r seed/skills/skill-judge ~/.claude/skills/skill-judge",
+      "kind": "skill",
+      "languages": [],
+      "name": "skill-judge",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/skill-judge"
+    },
+    {
+      "config_markers": [
+        "sync-conflicts"
+      ],
+      "description": "Resolve Syncthing conflict files across the two synced roots (~/.claude, ~/.levain) \u2014 classify each one, merge text into the original, archive the copy, and stop for anything a rule cannot decide. Use when the SessionStart hook reports \"SYNCTHING CONFLICTS\", or the user says \"fix the conflicts\", \"resolve sync conflicts\", \"/sync-conflicts\". Not for git merge conflicts (use resolving-merge-conflicts).",
+      "install": "cp -r seed/skills/sync-conflicts ~/.claude/skills/sync-conflicts",
+      "kind": "skill",
+      "languages": [],
+      "name": "sync-conflicts",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/sync-conflicts"
+    },
+    {
+      "config_markers": [
+        "web-to-markdown"
+      ],
+      "description": "Use ONLY when the user explicitly says: 'use the skill web-to-markdown ...' (or 'use a skill web-to-markdown ...'). Converts webpage URLs to clean Markdown by calling the local web2md CLI (Puppeteer + Readability), suitable for JS-rendered pages.",
+      "install": "cp -r seed/skills/web-to-markdown ~/.claude/skills/web-to-markdown",
+      "kind": "skill",
+      "languages": [],
+      "name": "web-to-markdown",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/web-to-markdown"
+    },
+    {
+      "config_markers": [
+        "writing-clearly-and-concisely"
+      ],
+      "description": "Use when writing prose humans will read\u2014documentation, error messages, explanations, reports, or UI text. Applies Strunk's timeless rules for clearer, stronger, more professional writing. Not for the owner's personal or vault voice (use personal-writing-style), READMEs (use crafting-effective-readmes), or composing a commit (use commit-work).",
+      "install": "cp -r seed/skills/writing-clearly-and-concisely ~/.claude/skills/writing-clearly-and-concisely",
+      "kind": "skill",
+      "languages": [],
+      "name": "writing-clearly-and-concisely",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/writing-clearly-and-concisely"
+    },
+    {
+      "config_markers": [
+        "writing-code"
+      ],
+      "description": "Use for any code work \u2014 writing, adding, refactoring, fixing, reviewing, or documenting code. Routes to the right process skill for each phase, sets the documentation standard, defines when a change is actually done, and governs subagent and context spending.",
+      "install": "cp -r seed/skills/writing-code ~/.claude/skills/writing-code",
+      "kind": "skill",
+      "languages": [],
+      "name": "writing-code",
+      "setups": [
+        "alex"
+      ],
+      "undo": "rm -rf ~/.claude/skills/writing-code"
+    }
+  ],
+  "generated_at": "2026-09-06T07:08:41.217184+00:00",
+  "setups": [
+    "alex"
+  ]
+}
