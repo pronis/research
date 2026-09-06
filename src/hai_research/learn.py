@@ -81,7 +81,16 @@ def parse_reply(reply: str) -> dict:
 def render_skill_md(data: dict, sources: Sequence[FetchedPage]) -> str:
     urls = "".join(f"\n      - {p.url}" for p in sources)
     tools = [str(t) for t in data.get("tools") or []]
-    allowed = f"allowed-tools: {json.dumps(tools)}\n" if tools else ""
+    # allowed-tools is the vetter's static-analysis declaration (Spec 5); the
+    # runtime verdict in decide() reads required_capabilities off the active
+    # manifest, and OpenJarvis's parser drops allowed-tools as a spec field
+    # (parser.py SPEC_FIELDS) without mapping it — so a drafted skill needs
+    # both, or an approved skill carries no runtime tool grant at all.
+    allowed = (
+        f"allowed-tools: {json.dumps(tools)}\nrequired_capabilities: {json.dumps(tools)}\n"
+        if tools
+        else ""
+    )
     return (
         f"---\nname: {data['name']}\ndescription: {json.dumps(str(data.get('description', '')))}\n"
         f"{allowed}metadata:\n  hai:\n    origin: learn-first\n    sources:{urls}\n---\n\n"

@@ -49,6 +49,7 @@ DRAFT = {
     "scripts": [
         {"path": "check.sh", "content": "#!/bin/sh\n# self-check: caddy validate\ncaddy validate\n"}
     ],
+    "tools": ["filesystem:write"],
     "evals": ["Proxy :8080 to :3000"],
     "confidence": 0.4,
 }
@@ -75,7 +76,11 @@ def test_learn_reads_docs_drafts_and_stages_behind_approval(seeded: Path, make_s
     task = Task("t", "configure a caddy reverse proxy")
     assert decide(task, reloaded, allowed_tools=frozenset()).verdict is Verdict.ESCALATE
     reloaded.approve("caddy-reverse-proxy")
-    assert decide(task, reloaded, allowed_tools=frozenset()).verdict is Verdict.CAN
+    # required_capabilities rode along with allowed-tools: the empty allow-list
+    # still escalates on the script's declared filesystem:write need.
+    assert decide(task, reloaded, allowed_tools=frozenset()).verdict is Verdict.ESCALATE
+    granted = frozenset({"filesystem:write"})
+    assert decide(task, reloaded, allowed_tools=granted).verdict is Verdict.CAN
 
 
 def test_learn_refuses_a_draft_the_parser_rejects(seeded: Path, make_server):  # noqa: F811
