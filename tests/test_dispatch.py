@@ -116,3 +116,6 @@ def test_managed_agent_runner_creates_then_runs_one_agent(library: Library, make
     assert create["config"]["skills"] == ["commit-work"]
     assert create["config"]["tools"] == ["git_tool"]
     assert create["config"]["system_prompt"] == library.decider.strip()
+    # Core-direct: the "name" tags that mark identity/task for hai-context's proxy
+    # (policy.section_of) never reach the wire — this endpoint is not the proxy.
+    assert set(create["config"]) == {"model", "system_prompt", "instruction", "tools", "skills"}

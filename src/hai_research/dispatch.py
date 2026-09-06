@@ -1,8 +1,16 @@
 """Stage 4's dispatch: one fresh managed agent per task, exactly one skill in context.
 
-The context is assembled as the context proxy's pinned blocks — the decider
-as ``identity`` (role system) and the skill plus the task as ``task`` (a
-message named ``task``) — so the proxy never evicts them (hai-context policy).
+``assemble`` builds the identity/task messages in the shape hai-context's policy pins
+(``name: "identity"`` / ``name: "task"``, read by ``policy.section_of``) — kept so the
+Launch is legible and so a future run loop wired onto the proxy can use it unchanged.
+Today's runner is core-direct, not proxy-routed: it posts ``system_prompt``/``instruction``
+as plain config strings straight to OpenJarvis core's ``/v1/managed-agents``, a
+control-plane endpoint the context proxy never fronts (the proxy only parses ``messages``
+on a ``/chat/completions`` call, confirmed by posting both shapes through it and reading
+back ``GET /v1/context/sessions/{session}``: the managed-agent shape records zero live
+tokens and empty sections, the chat-completions shape lands its two messages under
+``identity``/``task`` exactly as the policy promises). So the ``name`` tags never reach
+the wire, and nothing a managed agent sees is pinned or budgeted by hai-context yet.
 The model comes from the Router's skill binding (``model`` outright, else a
 ``tier`` over the candidate list). Continuity lives in the KB and anneal: a
 ``Dispatcher`` keeps no messages between tasks, and the next task is the next

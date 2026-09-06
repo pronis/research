@@ -91,16 +91,28 @@ framed as untrusted data in the prompt), a draft `SKILL.md` + `scripts/` +
 OpenJarvis parser and the skill token budget, written under `staged/` — present
 on disk, invisible to matching, and activated only by `Library.approve`, never
 by the loop. `dispatch.py` launches **one fresh managed agent per task** with
-exactly one skill in context: the decider as the proxy's pinned `identity`
-block and skill + task as the pinned `task` block, the model from the Router's
-skill binding (`model` outright, else `tier` over the candidate list), the
-tool list the verdict already checked; the `Dispatcher` keeps nothing between
-tasks — continuity lives in the KB and anneal. The runner is the seam: the real
-one creates and runs an OpenJarvis managed agent over `/v1/managed-agents`;
-tests drive a fake. Tests run a synthetic seed library shaped like the owner's
-(three skills + decider) through all three verdicts, prove a staged skill is
-present but inert until approved, and that every launch carries exactly one
-skill.
+exactly one skill in context: `assemble` builds the decider and the skill+task
+block as `identity`/`task`-named messages, the shape hai-context's policy pins
+(`policy.section_of`) — but the runner is core-direct, not proxy-routed. It
+posts only `system_prompt` (the decider) and `instruction` (skill + task) as
+plain config strings straight to OpenJarvis core's `/v1/managed-agents`, a
+control-plane endpoint the context proxy never fronts: the proxy parses
+`messages` only on a `/chat/completions` call, confirmed by posting both
+shapes through an in-process proxy and reading back
+`GET /v1/context/sessions/{session}` — the managed-agent shape records empty
+sections and zero live tokens, a chat-completions call carrying the same
+`name` tags lands them under `identity`/`task` exactly as the policy
+describes. So the `name` tags never reach the wire, and today's managed-agent
+run is unpinned and unbudgeted by hai-context, whatever context the agent's
+own tick loop later builds. The model comes from the Router's skill binding
+(`model` outright, else `tier` over the candidate list), the tool list the
+verdict already checked; the `Dispatcher` keeps nothing between tasks —
+continuity lives in the KB and anneal. Tests drive a fake runner and assert
+the create payload is exactly `{model, system_prompt, instruction, tools,
+skills}` — no section metadata forwarded. Tests also run a synthetic seed
+library shaped like the owner's (three skills + decider) through all three
+verdicts, prove a staged skill is present but inert until approved, and that
+every launch carries exactly one skill.
 
 **The vetter (built)**: `src/hai_research/vetter.py` is the two gates every
 drafted or imported skill passes before it lands under `staged/` — LobsterAI's
