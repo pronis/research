@@ -82,6 +82,25 @@ def test_a_failing_program_is_a_result_not_an_exception(recorder):
     assert "ZeroDivisionError" in outcome.error
 
 
+def test_a_malformed_rpc_line_is_a_result_not_an_exception(recorder):
+    """The child's dup'd fd 3 is the raw RPC pipe; writing junk there directly
+    (skipping ``Tools.call``) is what a hostile or buggy program can do, and it
+    must come back as a failed result rather than raising out of the broker."""
+    program = "import os\nos.write(3, b'not json\\n')\nresult = 1"
+    outcome = Broker(dispatch=recorder).run(program, [])
+
+    assert not outcome.ok
+    assert "malformed" in outcome.error
+
+
+def test_an_rpc_line_that_is_valid_json_but_not_an_object_is_a_result(recorder):
+    program = "import os\nos.write(3, b'[1, 2]\\n')\nresult = 1"
+    outcome = Broker(dispatch=recorder).run(program, [])
+
+    assert not outcome.ok
+    assert "malformed" in outcome.error
+
+
 # --- the real bypass class: acting on the world without the channel ---------
 
 

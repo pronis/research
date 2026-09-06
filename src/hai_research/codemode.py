@@ -168,7 +168,21 @@ class Broker:
                     error=f"the program ended without a result (timeout or crash): {stderr}",
                     calls=tuple(calls),
                 )
-            message = json.loads(line)
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                return ProgramResult(
+                    ok=False,
+                    error=f"malformed reply from the program (not JSON): {line.strip()[:200]!r}",
+                    calls=tuple(calls),
+                )
+            if not isinstance(message, dict):
+                shown = line.strip()[:200]
+                return ProgramResult(
+                    ok=False,
+                    error=f"malformed reply from the program (not a JSON object): {shown!r}",
+                    calls=tuple(calls),
+                )
             if message.get("done"):
                 return ProgramResult(
                     ok=bool(message.get("ok")),
