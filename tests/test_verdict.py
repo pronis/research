@@ -35,12 +35,12 @@ def test_can_when_a_skill_matches_and_tools_suffice(library: Library):
     assert not d.tools_missing
 
 
-def test_learn_first_when_no_skill_but_docs_reachable(library: Library):
+def test_learn_first_when_no_skill_but_docs_supplied(library: Library):
     task = Task("t2", "configure a caddy reverse proxy", docs=("http://docs.test/caddy",))
     d = decide(task, library, allowed_tools=TOOLS)
     assert d.verdict is Verdict.LEARN_FIRST
     assert d.skill is None
-    assert d.docs_reachable
+    assert d.docs_supplied
 
 
 def test_learn_first_when_wiki_covers_the_topic(library: Library):
@@ -88,7 +88,7 @@ def test_observables_are_the_audit_row(library: Library):
         f"skill=commit-work score={d.score:.2f} threshold=0.25",
         "tools_missing=[]",
         "wiki_rows=0",
-        "docs_reachable=False",
+        "docs_supplied=False",
     ]
 
 

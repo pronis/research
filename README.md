@@ -79,8 +79,8 @@ it does not load; `seed()` copies the owner's curated set into a fresh root.
 Skills under `staged/` are parsed, listed and never matched. The capability
 verdict (`verdict.py`) is **mechanical**: `decide` branches on observables only
 — the lexical match score over the threshold, the tool allow-list against what
-the task and the skill need, wiki coverage (rows in the KB), the primary docs
-reachable — and returns `can` / `learn-first` / `escalate` with the observables
+the task and the skill need, wiki coverage (rows in the KB), primary docs
+supplied — and returns `can` / `learn-first` / `escalate` with the observables
 as the audit row; a model's confidence rides on the decision as an annotation
 and is never read by a branch. `RunMonitor` is the in-run trigger, also counted
 never judged — N consecutive tool failures, a repeated identical call, a step

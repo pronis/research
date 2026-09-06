@@ -2,7 +2,9 @@
 
 ``decide`` branches on observables only: a skill matches (lexical score over
 the threshold), the wiki covers the topic (rows in the KB), the tool allow-list
-carries what the task and the skill need, and the primary docs are reachable.
+carries what the task and the skill need, and primary docs are supplied for
+the task. Reachability itself is a network call, so it belongs to ``learn``'s
+fetch attempt, not to this cheap check.
 A model's confidence rides along as an annotation and is never read by a
 branch (Spec 5: measured self-assessment is the weakest capability in the
 stack). The same rule holds mid-run: ``RunMonitor`` re-opens the verdict on
@@ -45,7 +47,7 @@ class Decision:
     score: float
     covered: int
     tools_missing: frozenset[str]
-    docs_reachable: bool
+    docs_supplied: bool
     # What the branch actually saw, in order — the audit row.
     observables: list[str] = field(default_factory=list)
     # Logged, displayed, never branched on.
@@ -80,14 +82,14 @@ def decide(
     seen.append(f"tools_missing={sorted(missing)}")
     covered = coverage(task.text) if coverage is not None else 0
     seen.append(f"wiki_rows={covered}")
-    reachable = bool(task.docs)
-    seen.append(f"docs_reachable={reachable}")
+    supplied = bool(task.docs)
+    seen.append(f"docs_supplied={supplied}")
 
     if missing:
         verdict = Verdict.ESCALATE  # no skill or page fixes an allow-list
     elif best is not None:
         verdict = Verdict.CAN
-    elif reachable or covered > 0:
+    elif supplied or covered > 0:
         verdict = Verdict.LEARN_FIRST
     else:
         verdict = Verdict.ESCALATE
@@ -98,7 +100,7 @@ def decide(
         score=best.score if best else (matches[0].score if matches else 0.0),
         covered=covered,
         tools_missing=missing,
-        docs_reachable=reachable,
+        docs_supplied=supplied,
         observables=seen,
     )
 
