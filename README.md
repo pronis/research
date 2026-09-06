@@ -301,4 +301,20 @@ reads a finished `report.md`'s `## Verdict` section back onto the same ledger
 entry S3 wrote, under a new `bench` key, so a claim ends as evidence — tested
 and how it went, or untested and why — never a shrug.
 
+**Stage B: the distillation write-back — an intent brief becomes a pinned task
+message.** `src/hai_research/scientist/distill.py` (installed as
+`hai-distill`) is the LLM turn the Minimal Instruction Layer research calls
+for after S2's interview: the transcript compressed into a Skill-shaped
+`name`/`description`/`body` triple, reached through `synth.proxy_chat`'s
+mockable seam like every other model call in this stack. The description is
+never a shorter name — a triple whose description just restates the label is
+rejected, because the actual bar is "unpacks on a model with a weak prior
+about the phrase," not "short." `dispatch.assemble` takes the rendered triple
+as `owner_intent` and folds it into the same `name: "task"` message the skill
+and task text already share, so it is pinned and budgeted by hai-context's
+policy for free — no new section, no new policy entry. Nothing wires this into
+a first-boot trigger or into `scientist/__main__.py`'s automatic phases; it
+runs on its own, alongside `hai-interview` and `hai-bench-bridge`, until
+the owner decides where in setup it should fire.
+
 Part of HAI OS — OpenJarvis (fork: EvolveJarvis) is the core; this is a sidecar. Build-week rules: `hai-os/RULES.md`.

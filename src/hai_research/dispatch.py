@@ -61,7 +61,13 @@ def assemble(
     candidates: Sequence[str] = (),
     default_model: str = "local",
     working_set: str = "",
+    owner_intent: str = "",
 ) -> Launch:
+    """``owner_intent`` is the scientist lane's Stage B output (see
+    ``scientist.distill.render_for_task``): folded into the same ``name: "task"``
+    message as the skill and task text, so it is pinned and budgeted exactly like
+    the rest of that section — no separate section, no separate policy entry.
+    """
     if decision.verdict is not Verdict.CAN or decision.skill is None:
         raise DispatchError(f"task {decision.task.id}: verdict {decision.verdict.value}, not can")
     manifest = library.active[decision.skill]
@@ -71,6 +77,8 @@ def assemble(
     )
     if working_set:
         task_block += f"\n\n# Working set\n{working_set}"
+    if owner_intent:
+        task_block += f"\n\n# Owner intent\n{owner_intent}"
     return Launch(
         agent_name=f"task-{decision.task.id}",
         model=resolve_skill_model(manifest, list(candidates), default=default_model),
