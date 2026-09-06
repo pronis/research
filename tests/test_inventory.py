@@ -221,6 +221,30 @@ def test_npm_global_scan_parses_dependencies():
     assert entries[0].detail["version"] == "0.18.0"
 
 
+def test_npm_global_scan_skipped_on_nonzero_exit():
+    runner = fake_runner(
+        {
+            ("/usr/bin/npm", "ls", "-g", "--depth=0", "--json"): cp(
+                [], returncode=1, stdout="npm ERR! code ELSPROBLEMS"
+            )
+        }
+    )
+    entries = inv.scan_npm_global(
+        which=lambda name: "/usr/bin/npm" if name == "npm" else None, runner=runner
+    )
+    assert entries == []
+
+
+def test_npm_global_scan_skipped_on_malformed_json():
+    runner = fake_runner(
+        {("/usr/bin/npm", "ls", "-g", "--depth=0", "--json"): cp([], stdout="not json")}
+    )
+    entries = inv.scan_npm_global(
+        which=lambda name: "/usr/bin/npm" if name == "npm" else None, runner=runner
+    )
+    assert entries == []
+
+
 def test_bun_global_scan_skipped_when_bun_absent():
     assert inv.scan_bun_global(which=lambda name: None) == []
 

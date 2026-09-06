@@ -281,7 +281,12 @@ def scan_npm_global(
         )
     except (OSError, subprocess.TimeoutExpired):
         return []
-    data = json.loads(proc.stdout) if proc.stdout else {}
+    if proc.returncode != 0:
+        return []
+    try:
+        data = json.loads(proc.stdout) if proc.stdout else {}
+    except json.JSONDecodeError:
+        return []
     deps = data.get("dependencies") or {}
     return [
         Entry(
