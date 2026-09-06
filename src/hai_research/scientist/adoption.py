@@ -188,7 +188,13 @@ def _invokes(line: str, name: str) -> bool:
     return bool(parts) and parts[0] == name
 
 
-def scan_history(name: str, history_paths: Sequence[Path]) -> Evidence:
+def scan_history(
+    name: str, history_paths: Sequence[Path], *, since: datetime | None = None
+) -> Evidence:
+    """Bash/zsh history carries no timestamp on most lines, unlike a transcript's
+    own `timestamp` field — so an undated line still counts as evidence, and only
+    a stamp that predates `since` excludes a line.
+    """
     times_seen = 0
     first_seen: str | None = None
     for path in history_paths:
@@ -202,8 +208,12 @@ def scan_history(name: str, history_paths: Sequence[Path]) -> Evidence:
             for line in handle:
                 if not _invokes(line, name):
                     continue
-                times_seen += 1
                 timestamp = _history_timestamp(line)
+                if since is not None and timestamp is not None:
+                    stamped_at = _parse_at(timestamp)
+                    if stamped_at is not None and stamped_at < since:
+                        continue
+                times_seen += 1
                 if timestamp and (first_seen is None or timestamp < first_seen):
                     first_seen = timestamp
     return Evidence(times_seen=times_seen, first_seen=first_seen)
@@ -222,8 +232,10 @@ def _mcp_evidence(name: str, home: Home, *, since: datetime | None) -> Evidence:
     return scan_transcripts(f"mcp__{name}__", home.claude_projects, since=since)
 
 
-def _cli_evidence(name: str, home: Home, *, which: WhichFn) -> Evidence:
-    evidence = scan_history(name, home.history_paths)
+def _cli_evidence(
+    name: str, home: Home, *, which: WhichFn, since: datetime | None
+) -> Evidence:
+    evidence = scan_history(name, home.history_paths, since=since)
     if evidence.used:
         return evidence
     history_readable = any(p.is_file() for p in home.history_paths)
@@ -258,7 +270,7 @@ def _evidence_for(
     if kind == "mcp_server":
         return _mcp_evidence(name, home, since=since)
     if kind == "cli":
-        return _cli_evidence(name, home, which=which)
+        return _cli_evidence(name, home, which=which, since=since)
     return _file_evidence(entry, home, since=since)
 
 

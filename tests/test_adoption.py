@@ -148,7 +148,27 @@ def test_a_cli_invoked_in_shell_history_is_used(tmp_path: Path):
     (record,) = records
     assert record.used == adoption.USED
     assert record.times_seen == 1
-    assert record.first_used is not None
+    assert record.first_used == "2026-08-06T07:06:40+00:00"
+
+
+def test_a_cli_invoked_only_before_adoption_is_never_used(tmp_path: Path):
+    ledger = accepted_ledger(tmp_path, item("cli:oldtool", "cli", "oldtool"))
+    history = tmp_path / "zsh_history"
+    # Undated lines still count as evidence; only a stamp predating adoption
+    # (here, the epoch billennium — 2001-09-09) excludes a line.
+    history.write_text(": 1000000000:0;oldtool run\n", encoding="utf-8")
+
+    records = adoption.assess(
+        ledger,
+        home=home_for(tmp_path, history_paths=(history,)),
+        which=lambda name: None,
+        now=NOW,
+    )
+
+    (record,) = records
+    assert record.used == adoption.NEVER_USED
+    assert record.first_used is None
+    assert record.times_seen == 0
 
 
 def test_a_cli_on_path_but_never_invoked_with_no_readable_history_is_weak_evidence(
@@ -190,7 +210,7 @@ def test_a_staged_skill_directory_touched_since_adoption_counts_as_used(tmp_path
     (record,) = adoption.assess(ledger, home=home_for(tmp_path), now=NOW)
 
     assert record.used == adoption.USED
-    assert record.first_used is not None
+    assert record.first_used == "2026-08-20T00:00:00+00:00"
 
 
 def test_a_staged_file_touched_only_before_adoption_is_never_used(tmp_path: Path):
