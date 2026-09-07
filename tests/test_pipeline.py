@@ -165,6 +165,33 @@ def test_a_synthesis_the_sources_do_not_support_fails_loudly(make_server, tmp_pa
         run(base_url, Wiki(tmp_path / "review"), chat=lambda messages: uncited)
 
 
+def test_a_repeat_question_does_not_readd_a_claim_that_only_differs_by_case_or_space(
+    make_server, tmp_path
+):
+    # Same claim as REPLY's first one, but re-cased and padded — the exact
+    # shape a re-run produces since the model never phrases things byte-identical.
+    reply_again = json.dumps(
+        {
+            "digest": "d2",
+            "links": ["Python Tooling", "Linting"],
+            "claims": [
+                {
+                    "text": "  RUFF IS A PYTHON LINTER AND FORMATTER WRITTEN IN RUST.",
+                    "source": 1,
+                    "quote": "written in Rust",
+                    "key": "what-it-is",
+                    "confidence": 0.9,
+                }
+            ],
+        }
+    )
+    wiki = Wiki(tmp_path / "review")
+    with make_server(WebHandler) as base_url:
+        run(base_url, wiki)
+        second = run(base_url, wiki, chat=lambda messages: reply_again)
+    assert second.page.claims == []
+
+
 def test_the_model_sees_the_fetched_text_of_every_readable_source(make_server, tmp_path):
     seen: list[str] = []
 

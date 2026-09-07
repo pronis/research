@@ -261,14 +261,15 @@ def research(
         links=page_links,
         digest=digest,
     )
-    for claim in claims:
-        page.add(claim, on=on)
     page.questions += [
         f"{UNVERIFIED}: {text} — no fetched source supports this; verify or drop it."
         for text in unverified
     ]
     if wiki is not None:
-        wiki.save(page)
+        wiki.ingest(page, claims, on=on)
+    else:
+        for claim in claims:
+            page.add(claim, on=on)
     return ResearchResult(
         question=question,
         page=page,
