@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 
 import trafilatura
 
+from .fence import url_leaks
 from .polite import RateLimiter
 from .taint import TAINT
 
@@ -42,6 +43,12 @@ def fetch_page(
     timeout: float = DEFAULT_TIMEOUT,
     limiter: RateLimiter | None = None,
 ) -> FetchedPage:
+    leaks = url_leaks(url)
+    if leaks:
+        # The host, never the URL: the error must not echo what the fence caught.
+        raise FetchError(
+            f"refusing to fetch {urlparse(url).netloc}: the URL carries {', '.join(leaks)}"
+        )
     limiter = limiter if limiter is not None else _default_limiter
     limiter.wait(urlparse(url).netloc)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})

@@ -34,6 +34,7 @@ task, with exactly one matched skill in context.
 | seam | direction | contract |
 | --- | --- | --- |
 | web | in | `search.py` (ddgs) and `fetch.py` (trafilatura), both paced by `polite.py`. Every result is stamped `EXTERNAL` at entry (`taint.py`) — web content is exactly as attacker-written as email. Tests run against an in-process fake HTTP server; no test reaches the live web. |
+| web | out | the query and the URL are the only requests this repo opens that `hai-context` never sees. `fence.py` redacts the query and refuses a URL carrying a secret, using a copy of `hai_context.egress.PATTERNS` — that file stays the source of truth, and `tests/test_fence.py` fails when the copies drift. No spend cap and no ledger row on these two: hai-context has no write endpoint for either. |
 | model | out | `:18701` only. Never a model endpoint directly, so the egress fence and the ledger see every call. |
 | `KnowledgeStore` | out | `kb.py` — provenance `research:<topic>`, a `tier` field (`source` above `wiki`) enforced in ranking so a page never outranks its own evidence; `inferred` rows cut from `for_wiki_generation` retrieval; superseded claims dropped from the index. |
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |

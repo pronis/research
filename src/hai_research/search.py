@@ -13,6 +13,7 @@ from typing import Any
 
 from ddgs import DDGS
 
+from .fence import redact_outbound
 from .polite import RateLimiter
 from .taint import TAINT
 
@@ -51,6 +52,9 @@ def web_search(
 ) -> list[SearchResult]:
     if not query or not query.strip():
         raise SearchError("query must not be empty")
+    # The query is content — the model may have composed it out of the vault or a
+    # transcript — and ddgs is a cloud upstream nothing else fences (see fence.py).
+    query, _ = redact_outbound(query)
     limiter = limiter if limiter is not None else _default_limiter
     limiter.wait("ddgs")
     try:
