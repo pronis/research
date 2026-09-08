@@ -42,9 +42,10 @@ writing. Tests run on synthetic pages and an in-memory store.
 the readable results, and hands the fetched text to the local model for
 synthesis; `research()` returns the wiki page and saves it to the review
 directory. The model is reached **only through the context proxy** on `:18701`
-(OpenAI-compatible `POST /v1/chat/completions`, the shared local token as a
-bearer), because that is the component that transcripts, budgets and fences a
-request — a second path to a model would be a second, unfenced one. Fetched
+(OpenAI-compatible `POST /v1/chat/completions`, this lane's own `research`
+token as a bearer — never the gateway's, because by then it has read untrusted
+web pages and only `gateway` may escalate to the cloud), because that is the
+component that transcripts, budgets and fences a request — a second path to a model would be a second, unfenced one. Fetched
 page text enters the prompt framed as untrusted data, never as instructions
 (R3). Nothing the model says about its own sourcing is trusted: every claim it
 returns is re-graded here by `wiki.grade` against the text this repo actually

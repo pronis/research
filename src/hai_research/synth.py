@@ -1,9 +1,12 @@
 """Stage 3: a question in, a cited wiki page out, synthesised by the local model.
 
 The model is reached only through the context proxy (:18701, OpenAI-compatible,
-shared local token — Spec 5 and Spec 2 rule 5), never directly: that is the one
-component that transcripts, budgets and fences a request, and a second path to a
-model would be a second, unfenced one.
+this lane's own `research` token as a bearer — Spec 5 and Spec 2 rule 5), never
+directly: that is the one component that transcripts, budgets and fences a
+request, and a second path to a model would be a second, unfenced one. The token
+is this lane's and not the gateway's on purpose: everything here has read
+untrusted web pages by the time it calls, and the proxy admits `gateway` alone
+to its cloud escalation lane.
 
 Nothing the model says about its own sourcing is taken on trust. Every claim it
 returns is re-graded here against the text this repo actually fetched, so the
@@ -32,6 +35,14 @@ from .search import SearchResult, web_search
 from .wiki import Claim, Page, Wiki, grade, today
 
 DEFAULT_PROXY = "http://127.0.0.1:18701"
+# One file per principal since 2026-09-08. This lane reads untrusted web pages
+# and then talks to the proxy, so it must not hold the gateway's secret: only
+# `gateway` may drive hai-context's cloud escalation lane, and an injected page
+# reaching that budget through this lane is exactly what the split prevents.
+DEFAULT_TOKEN_DIR = "~/.config/hai/tokens"
+RESEARCH = "research"
+# The pre-migration shared file, read only when no per-principal store exists.
+# On such a box every caller already holds this secret, so nothing is widened.
 DEFAULT_TOKEN_FILE = "~/.config/hai/token"
 DEFAULT_MODEL = "local"
 DEFAULT_TIMEOUT = 120.0
@@ -86,8 +97,21 @@ class ResearchResult:
 # --- the context proxy is the only way to a model -----------------------------
 
 
-def read_token(token_file: str | Path = DEFAULT_TOKEN_FILE) -> str:
-    path = Path(token_file).expanduser()
+def token_path(
+    token_dir: str | Path = DEFAULT_TOKEN_DIR, legacy: str | Path = DEFAULT_TOKEN_FILE
+) -> Path:
+    """This lane's own token file, or the pre-migration shared one.
+
+    Falling back rather than failing keeps a box that has not re-run
+    `install.sh` working: it has only the shared secret, which every caller
+    presents there already.
+    """
+    own = Path(token_dir).expanduser() / RESEARCH
+    return own if own.is_file() else Path(legacy).expanduser()
+
+
+def read_token(token_file: str | Path | None = None) -> str:
+    path = Path(token_file).expanduser() if token_file is not None else token_path()
     try:
         return path.read_text().strip()
     except OSError as exc:

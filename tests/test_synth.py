@@ -130,3 +130,33 @@ def test_a_claim_inherits_its_source_retrieval_date_and_taint_stays_on_the_page(
     claims, _, _ = verify([Draft(text="c", source=1)], [source()])
     assert claims[0].retrieved_at == "2026-09-04"
     assert source().taint == TAINT
+
+
+def test_this_lane_presents_its_own_token_not_the_gateway_s(tmp_path):
+    """Research reads untrusted web pages and then talks to the proxy. Holding
+    the gateway's secret would let an injected page reach hai-context's cloud
+    escalation lane, which admits `gateway` alone."""
+    from hai_research.synth import read_token, token_path
+
+    (tmp_path / "tokens").mkdir()
+    (tmp_path / "tokens" / "research").write_text("research-secret\n")
+    (tmp_path / "tokens" / "gateway").write_text("gateway-secret\n")
+    legacy = tmp_path / "token"
+    legacy.write_text("gateway-secret\n")
+
+    chosen = token_path(tmp_path / "tokens", legacy)
+
+    assert chosen.name == "research"
+    assert read_token(chosen) == "research-secret"
+
+
+def test_a_box_with_no_token_store_still_reads_the_shared_file(tmp_path):
+    """Before `install.sh` mints the set there is only the one shared secret,
+    which every caller presents already — falling back keeps that box running."""
+    from hai_research.synth import read_token, token_path
+
+    legacy = tmp_path / "token"
+    legacy.write_text("shared-local-token\n")
+
+    assert token_path(tmp_path / "tokens", legacy) == legacy
+    assert read_token(legacy) == "shared-local-token"
