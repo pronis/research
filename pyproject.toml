@@ -11,8 +11,9 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-# The EvolveJarvis worktree, checked out beside this repo (hai-os RULES.md): KnowledgeStore.
-openjarvis = { path = "../.wt/evolve" }
+# EvolveJarvis, now a sibling directory inside hai-os (hai-os RULES.md): KnowledgeStore.
+# Was `../.wt/evolve` until 2026-09-08 — a stale worktree snapshot, not the live tree.
+openjarvis = { path = "../EvolveJarvis" }
 
 [project.optional-dependencies]
 dev = [
