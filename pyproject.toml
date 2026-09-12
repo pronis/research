@@ -33,6 +33,7 @@ hai-adoption = "hai_research.scientist.adoption:main"
 hai-scientist = "hai_research.scientist.__main__:main"
 hai-bench-bridge = "hai_research.scientist.bench:main"
 hai-prospect = "hai_research.prospect:main"
+hai-research = "hai_research.cli:main"
 
 [build-system]
 requires = ["hatchling"]

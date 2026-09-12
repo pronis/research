@@ -1,0 +1,208 @@
+"""``hai-research`` the CLI: the JSON shapes hai-surface's gateway parses off
+stdout, and the ``{"error": ...}``/exit-1 contract on any failure.
+
+Nothing here reaches the live web or a real model — same fake HTTP server and
+scripted-model seam `test_pipeline.py` drives `synth.research` with, passed
+straight through `cmd_ask`'s own `chat`/`search_kwargs` parameters.
+"""
+
+from __future__ import annotations
+
+import json
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+
+import pytest
+
+from hai_research.cli import cmd_ask, cmd_list, cmd_show, main
+from hai_research.panel import panel, validate
+from hai_research.polite import RateLimiter
+from hai_research.review import ReviewDir
+from hai_research.wiki import Page, Wiki
+
+QUESTION = "why did ruff win"
+
+PAGE = b"""<html><body><article><h1>Ruff</h1>
+<p>Ruff is a Python linter and formatter written in Rust.</p>
+</article></body></html>"""
+
+REPLY = json.dumps(
+    {
+        "digest": "Ruff took over.",
+        "links": ["Python Tooling"],
+        "claims": [
+            {
+                "text": "Ruff is a Python linter and formatter written in Rust.",
+                "source": 1,
+                "quote": "written in Rust",
+                "key": "what-it-is",
+                "confidence": 0.9,
+            }
+        ],
+    }
+)
+
+
+class WebHandler(BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def log_message(self, *args):
+        pass
+
+
+def _scripted_search(base_url: str):
+    def search_fn(query, **kwargs):
+        return [{"title": "Ruff", "href": f"{base_url}/ruff", "body": "one binary"}]
+
+    return search_fn
+
+
+def _ask(wiki: Wiki, base_url: str, question: str = QUESTION, **kw):
+    return cmd_ask(
+        wiki,
+        question,
+        chat=lambda messages: REPLY,
+        search_kwargs={"search_fn": _scripted_search(base_url), "limiter": RateLimiter(0)},
+        **kw,
+    )
+
+
+# --- list -----------------------------------------------------------------
+
+
+def test_list_on_an_empty_wiki_returns_no_pages(tmp_path):
+    assert cmd_list(Wiki(tmp_path / "wiki")) == {"pages": []}
+
+
+def test_list_sorts_newest_updated_first(tmp_path):
+    wiki = Wiki(tmp_path / "wiki")
+    wiki.save(Page(slug="old", title="Old", links=["x"], updated="2020-01-01"))
+    wiki.save(Page(slug="new", title="New", links=["x"], updated="2026-01-01"))
+
+    assert [p["slug"] for p in cmd_list(wiki)["pages"]] == ["new", "old"]
+
+
+# --- ask --------------------------------------------------------------------
+
+
+def test_ask_writes_a_page_whose_panel_validates(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "wiki")
+    with make_server(WebHandler) as base_url:
+        result = _ask(wiki, base_url)
+
+    assert result["slug"] == "why-did-ruff-win"
+    assert result["title"] == QUESTION
+    assert validate(result["panel"]) == []
+    assert result["sources"] == [f"{base_url}/ruff"]
+    assert result["unverified"] == []
+    assert result["markdown"] == wiki.path(result["slug"]).read_text()
+
+
+def test_ask_commits_the_page_through_review_dir(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "review" / "wiki")
+    with make_server(WebHandler) as base_url:
+        result = _ask(wiki, base_url)
+
+    changes = ReviewDir(wiki.root.parent).since("1970-01-01")
+    assert "wiki" in changes
+    assert changes["wiki"][0].paths == (f"wiki/{result['slug']}.md",)
+
+
+def test_ask_commits_the_page_itself_never_a_second_copy_of_it(make_server, tmp_path):
+    """The committed path and `Wiki.path` are one file.
+
+    `ReviewDir.write` lands its content at `<root>/<kind>/<relpath>`. Rooted at
+    the wiki's own directory that is `<wiki>/wiki/<slug>.md` — a copy, with the
+    real page left out of every commit. Rooting it one level up makes the two
+    paths the same file, which is what this asserts: exactly one `.md` carrying
+    this slug exists under the review root, and git is tracking it.
+    """
+    wiki = Wiki(tmp_path / "review" / "wiki")
+    with make_server(WebHandler) as base_url:
+        result = _ask(wiki, base_url)
+
+    copies = sorted(p.relative_to(tmp_path) for p in (tmp_path / "review").rglob("*.md"))
+    assert copies == [Path("review/wiki") / f"{result['slug']}.md"]
+    assert (tmp_path / "review" / copies[0].relative_to("review")).read_text() == result["markdown"]
+
+    tracked = ReviewDir(wiki.root.parent).since("1970-01-01")["wiki"][0].paths
+    assert tracked == (f"wiki/{result['slug']}.md",)
+
+
+def test_ask_caps_the_question_at_500_characters_as_an_error_not_a_truncation(tmp_path):
+    with pytest.raises(ValueError):
+        cmd_ask(Wiki(tmp_path / "wiki"), "x" * 501)
+
+
+def test_ask_refuses_an_empty_question(tmp_path):
+    with pytest.raises(ValueError):
+        cmd_ask(Wiki(tmp_path / "wiki"), "   ")
+
+
+# --- show --------------------------------------------------------------------
+
+
+def test_show_round_trips_what_ask_wrote(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "wiki")
+    with make_server(WebHandler) as base_url:
+        written = _ask(wiki, base_url)
+
+    shown = cmd_show(wiki, written["slug"])
+
+    assert shown == {
+        "slug": written["slug"],
+        "title": written["title"],
+        "updated": written["updated"],
+        "panel": panel(wiki.load(written["slug"])),
+        "markdown": written["markdown"],
+    }
+
+
+def test_show_an_unknown_slug_is_an_error_not_a_crash(tmp_path):
+    with pytest.raises(ValueError):
+        cmd_show(Wiki(tmp_path / "wiki"), "does-not-exist")
+
+
+# --- main(): argv wiring and the {"error": ...}/exit-1 contract -------------
+
+
+def test_main_prints_one_json_object_and_exits_0(tmp_path, capsys):
+    rc = main(["list", "--wiki", str(tmp_path / "wiki")])
+
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1  # exactly one line, exactly one object
+    assert json.loads(out) == {"pages": []}
+
+
+def test_main_reports_a_failure_as_error_json_and_exits_1(tmp_path, capsys):
+    rc = main(["show", "nope", "--wiki", str(tmp_path / "wiki")])
+
+    assert rc == 1
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == {"error": "no such page: 'nope'"}
+    assert "no such page" in captured.err
+
+
+def test_main_rejects_an_over_long_question_before_touching_the_wiki(tmp_path, capsys):
+    rc = main(["ask", "x" * 501, "--wiki", str(tmp_path / "wiki")])
+
+    assert rc == 1
+    assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_wiki_defaults_from_this_files_own_path_not_the_working_directory():
+    from hai_research.cli import DEFAULT_WIKI, REPO_ROOT
+
+    assert DEFAULT_WIKI == REPO_ROOT / "var" / "review" / "wiki"
+    # REPO_ROOT is this repo and not whatever directory the gateway spawned us
+    # from: the gateway runs out of hai-surface, so a cwd-relative default would
+    # write the wiki into a sibling lane's checkout.
+    assert (REPO_ROOT / "pyproject.toml").is_file()
+    # The wiki sits *inside* a review root, which is what lets `ReviewDir`
+    # commit the page itself rather than a copy of it (see cmd_ask).
+    assert DEFAULT_WIKI.parent.name == "review"
