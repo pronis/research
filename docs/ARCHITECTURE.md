@@ -29,6 +29,9 @@ present but inert.
 Fresh agents are launched through the gateway's `/v1/managed-agents`, one per
 task, with exactly one matched skill in context.
 
+`[plugins] modules = ["hai_research.plugin"]` → `ToolRegistry` key `research`,
+so any turn (avatar, cockpit, voice) can start a run by calling a tool.
+
 ## Seams
 
 | seam | direction | contract |
@@ -40,6 +43,7 @@ task, with exactly one matched skill in context.
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |
 | managed agents | out | the gateway's `/v1/managed-agents`; the `Dispatcher` keeps nothing between tasks. |
 | skill staging | out | `vetter.py`'s two gates before staging; a staged skill is inert until approved. |
+| engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then hai-surface's `research.run` on `:18700`, which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
 | review directory | out | `review.py` — one git repository, every background pass a commit. |
 
 ## Modules
@@ -50,6 +54,7 @@ task, with exactly one matched skill in context.
 | `src/hai_research/wiki.py` | Stage 2: the LLM-Wiki engine — claims, grades, supersession, `lint` |
 | `src/hai_research/kb.py` | wiki pages into the `KnowledgeStore`, with the anti-collapse rules |
 | `src/hai_research/synth.py` | Stage 3: a question in, a cited wiki page out, from the local model |
+| `src/hai_research/plugin.py` | the engine-facing `research` tool (`[plugins] modules`), verdict first, run in the background |
 | `src/hai_research/panel.py` | the presentation sink: a wiki page as an A2UI panel payload |
 | `src/hai_research/review.py` | the review directory, one commit per background pass |
 | `src/hai_research/verdict.py` | the mechanical capability verdict |
