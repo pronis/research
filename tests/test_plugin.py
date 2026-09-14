@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
 import pytest
 from openjarvis.core.registry import ToolRegistry
 
+from hai_research import plugin
 from hai_research.plugin import (
     ResearchTool,
     ResearchToolError,
@@ -144,3 +147,38 @@ def test_a_dead_surface_is_one_message(monkeypatch):
     monkeypatch.setattr("hai_research.plugin.read_token", lambda: "s3cret")
     with pytest.raises(ResearchToolError, match="did not take the run"):
         start_run("why", url="ws://127.0.0.1:1", timeout=2)
+
+
+# --- the engine's venv is not this lane's venv ------------------------------
+
+
+def test_the_plugin_never_drags_the_web_stack_into_the_engine() -> None:
+    """Importing the plugin must not reach `.cli` or `.synth`.
+
+    The engine imports this module into its own venv, which has openjarvis and
+    none of this lane's dependencies — the first thing down that chain is
+    `.fetch`, which needs trafilatura. `load_plugins` treats an ImportError as a
+    warning and carries on, so the failure would be a `research` tool that
+    silently never exists.
+    """
+    probe = (
+        "import sys, hai_research.plugin;"
+        "print(sorted(m for m in sys.modules if m.startswith('hai_research.')))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
+    )
+    assert proc.returncode == 0, proc.stderr
+    loaded = proc.stdout.strip()
+    assert "hai_research.synth" not in loaded, loaded
+    assert "hai_research.cli" not in loaded, loaded
+
+
+def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
+    # Restated rather than imported, so this is the only thing stopping them
+    # drifting apart. This test runs in the venv that can import both.
+    from hai_research import cli, synth
+
+    assert plugin.MAX_QUESTION_CHARS == cli.MAX_QUESTION_CHARS
+    assert plugin.DEFAULT_WIKI == cli.DEFAULT_WIKI
+    assert plugin.token_path() == synth.token_path()

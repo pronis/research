@@ -26,13 +26,33 @@ from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
-from .cli import DEFAULT_WIKI, MAX_QUESTION_CHARS
 from .skills import Library, LibraryError, tokens
-from .synth import read_token
 from .verdict import Decision, Task, Verdict, audit_line, decide
 from .wiki import Wiki
 
 logger = logging.getLogger(__name__)
+
+# Nothing here may import `.cli` or `.synth`, and that is the load-bearing
+# constraint of this module rather than a style preference. This file is
+# imported by the *engine's* venv, which has openjarvis and nothing of this
+# lane's — the first thing down that chain is `.fetch`, which needs trafilatura.
+# An ImportError here is not loud: `load_plugins` logs it and carries on, so the
+# tool would simply never appear and no turn would ever know why. The run itself
+# happens in hai-surface's process, which does have the whole library; what
+# crosses to this side is a question, a token and a socket. The three values
+# below are therefore restated rather than imported, and
+# `test_plugin.py::test_the_engine_side_constants_match_the_lane_they_mirror`
+# is what keeps them honest.
+#: `cli.MAX_QUESTION_CHARS`.
+MAX_QUESTION_CHARS = 500
+#: `cli.DEFAULT_WIKI`, resolved from this file rather than from cli.py's
+#: REPO_ROOT — both sit one directory apart inside the same package.
+DEFAULT_WIKI = Path(__file__).resolve().parents[2] / "var" / "review" / "wiki"
+#: `synth.token_path`'s pair: this lane's own principal, and the pre-migration
+#: shared file behind it.
+TOKEN_DIR = "~/.config/hai/tokens"
+TOKEN_LEGACY = "~/.config/hai/token"
+PRINCIPAL = "research"
 
 #: hai-surface's gateway (Spec 1), the only process that both runs the CLI and
 #: can reach the open surfaces.
@@ -48,6 +68,16 @@ HANDSHAKE_S = 15.0
 
 class ResearchToolError(RuntimeError):
     """The run could not be started. Never raised for a run that failed later."""
+
+
+def token_path() -> Path:
+    """This lane's token file, or the shared one on a box predating the split."""
+    own = Path(TOKEN_DIR).expanduser() / PRINCIPAL
+    return own if own.is_file() else Path(TOKEN_LEGACY).expanduser()
+
+
+def read_token() -> str:
+    return token_path().read_text().strip()
 
 
 def wiki_coverage(wiki_root: Path = DEFAULT_WIKI) -> Callable[[str], int]:
@@ -133,7 +163,7 @@ def start_run(question: str, *, url: str = DEFAULT_SURFACE, timeout: float = HAN
 
     try:
         token = read_token()
-    except Exception as exc:  # noqa: BLE001 - SynthError or OSError, same answer
+    except OSError as exc:
         raise ResearchToolError(str(exc)) from exc
     try:
         # max_size off: the gateway's opening snapshot carries the whole
