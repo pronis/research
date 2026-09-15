@@ -236,6 +236,18 @@ def test_the_model_cannot_take_a_cited_claim_back_out(make_server, tmp_path):
     assert [c.text for c in result.page.claims] == [RUFF_CLAIM, ISORT_CLAIM]
 
 
+def test_a_report_claim_restated_against_a_later_source_is_not_added_twice(
+    make_server, tmp_path
+):
+    # Live, 2026-09-15: steps 7 and 8 copied three report claims onto their own source.
+    step_2 = json.loads(STEP_2)
+    step_2["claims"].append({"text": f"  {RUFF_CLAIM.upper()}", "source": 2, "key": "again"})
+    with make_server(WebHandler) as base_url:
+        result = run(base_url, Wiki(tmp_path / "review"), chat=scripted(STEP_1, json.dumps(step_2)))
+    assert [c.text for c in result.page.claims] == [RUFF_CLAIM, ISORT_CLAIM]
+    assert result.page.claims[0].source_url == f"{base_url}/ruff", "the first citation stays"
+
+
 def test_one_unreadable_reply_costs_its_source_not_the_report(make_server, tmp_path):
     with make_server(WebHandler) as base_url:
         result = run(base_url, Wiki(tmp_path / "review"), chat=scripted("not json", STEP_2))

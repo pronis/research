@@ -183,6 +183,10 @@ _FENCE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 _KEY_CHARS = re.compile(r"[^a-z0-9]+")
 
 
+def _same_text(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
 def _slugify(text: str, *, limit: int = 60) -> str:
     return _KEY_CHARS.sub("-", text.lower()).strip("-")[:limit].strip("-")
 
@@ -351,10 +355,12 @@ def research(
             bad_reply = exc  # one unreadable reply costs this source, not the report
             continue
         new, step_unverified, step_confidence = verify(drafts, sources, authority=authority)
-        known = {claim.id for claim in claims}
+        # By text, not `Claim.id`: the model sees the report and restates its
+        # claims against the new source, which gives the same text a new id.
+        known = {_same_text(claim.text) for claim in claims}
         for claim in new:
-            if claim.id not in known:
-                known.add(claim.id)
+            if _same_text(claim.text) not in known:
+                known.add(_same_text(claim.text))
                 claims.append(claim)
         unverified += step_unverified
         confidence.update(step_confidence)
