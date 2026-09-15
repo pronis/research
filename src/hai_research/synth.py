@@ -67,6 +67,21 @@ MAX_SOURCES = 12
 SOURCE_CHARS = 4000
 # The report so far, as the model sees it at each step.
 REPORT_CHARS = 6000
+# A link names a wiki page by slug (`Wiki.lint` matches it against `Wiki.slugs`).
+MAX_LINKS = 5
+# A new topic longer than this is a source's title, not a page anyone would write.
+LINK_WORDS = 5
+# ponytail: the first pages alphabetically; rank them against the question once
+# the wiki outgrows this.
+WIKI_PAGES_SHOWN = 50
+LINK_PLACEHOLDER = "wiki-page-slug"
+# Words every question-shaped slug carries; sharing one says nothing about the subject.
+SCAFFOLD_WORDS = frozenset(
+    "what when where which does that this with from into have make used about there".split()
+)
+# Where a page hangs when the model named nothing usable, instead of losing the run;
+# lint reports it as a dead link until that hub page exists.
+HUB_LINK = "research"
 
 UNVERIFIED = "UNVERIFIED"
 
@@ -79,10 +94,14 @@ SYSTEM_PROMPT = (
     "You get the report so far and one new numbered source. "
     "Reply with one JSON object, no prose, no code fence:\n"
     '{"digest": "the whole report in <=3 sentences, rewritten with the new source", '
-    '"links": ["Related Page", ...], '
+    f'"links": ["{LINK_PLACEHOLDER}", ...], '
     '"claims": [{"text": "one sentence", "source": <source number or null>, '
     '"quote": "<verbatim span from that source, or null>", '
     '"key": "kebab-aspect", "confidence": 0.0-1.0}]}\n'
+    f"links names 1-{MAX_LINKS} related wiki pages as kebab-case slugs: a WIKI PAGES entry "
+    "only when that page is about the same subject, "
+    f"otherwise a topic of at most {LINK_WORDS} words; "
+    "never a URL, never a source's title. "
     "claims holds only what the new source adds; never repeat a claim the report has. "
     "quote must be copied character for character from the source it cites. "
     "Set source to null for anything the sources do not support."
@@ -222,6 +241,37 @@ def parse_drafts(reply: str) -> tuple[str, list[str], list[Draft]]:
     return str(data.get("digest", "")).strip(), links, drafts
 
 
+def _subject_words(text: str) -> set[str]:
+    # ponytail: shared words of four letters or more, so a short name ("ai", "uv")
+    # never links; embed slugs and question once the wiki is big enough to matter.
+    return {w for w in _KEY_CHARS.split(text.lower()) if len(w) > 3} - SCAFFOLD_WORDS
+
+
+def clean_links(
+    proposed: Sequence[str], *, pages: Sequence[str] = (), own: str = "", about: str = ""
+) -> list[str]:
+    """The model's links as slugs a wiki page can carry, pages that exist first.
+
+    Live, 2026-09-15, the model sent URLs, source titles and the prompt's own
+    placeholder, none of which names a page; shown the wiki's pages, it linked all
+    of them. An existing page is kept only when its slug shares a word with
+    ``about`` (the question and digest): relevance is checked, never taken on trust.
+    """
+    subject = _subject_words(about)
+    existing: list[str] = []
+    new: list[str] = []
+    for link in proposed:
+        slug = _slugify(link)
+        if "/" in link or slug in ("", own, LINK_PLACEHOLDER, *existing, *new):
+            continue
+        if slug in pages:
+            if _subject_words(slug) & subject:
+                existing.append(slug)
+        elif slug.count("-") < LINK_WORDS:
+            new.append(slug)
+    return (existing + new)[:MAX_LINKS]
+
+
 def verify(
     drafts: Sequence[Draft],
     sources: Sequence[FetchedPage],
@@ -298,11 +348,14 @@ def build_prompt(
     *,
     digest: str = "",
     claims: Sequence[Claim] = (),
+    pages: Sequence[str] = (),
 ) -> list[dict[str, str]]:
     """One step: the report so far, and the newest source (the last one) in full."""
     page = sources[-1]
+    shown = ", ".join(pages[:WIKI_PAGES_SHOWN]) or "(none yet)"
     content = (
-        f"QUESTION: {question}\n\nREPORT SO FAR\n{render_report(digest, claims, sources)}\n\n"
+        f"QUESTION: {question}\n\nWIKI PAGES: {shown}\n\n"
+        f"REPORT SO FAR\n{render_report(digest, claims, sources)}\n\n"
         f"SOURCE {len(sources)} {page.url}\n<<<\n{page.text[:SOURCE_CHARS]}\n>>>"
     )
     return [
@@ -338,6 +391,8 @@ def research(
     # Search rank is the authority axis, fixed up front: it must not shift as
     # the list of sources read so far grows.
     authority = [max_sources - i for i in range(max_sources)]
+    slug = slug or _slugify(question)
+    pages = [s for s in wiki.slugs() if s != slug] if wiki is not None else []
     sources: list[FetchedPage] = []
     digest = ""
     proposed_links: list[str] = []
@@ -348,7 +403,7 @@ def research(
     for source in _read_sources(results, max_sources=max_sources, limiter=limiter):
         sources.append(source)
         # A proxy that does not answer ends the run; it would fail every step.
-        reply = chat(build_prompt(question, sources, digest=digest, claims=claims))
+        reply = chat(build_prompt(question, sources, digest=digest, claims=claims, pages=pages))
         try:
             step_digest, step_links, drafts = parse_drafts(reply)
         except SynthError as exc:
@@ -371,11 +426,10 @@ def research(
     if not claims:
         detail = f" (last unreadable reply: {bad_reply})" if bad_reply else ""
         raise SynthError(f"no claim in the synthesis was tied to a fetched source{detail}")
-    page_links = list(links) or proposed_links
-    if not page_links:
-        raise SynthError("the synthesis proposed no wikilinks; they are mandatory")
+    proposed = clean_links(proposed_links, pages=pages, own=slug, about=f"{question} {digest}")
+    page_links = list(links) or proposed or [HUB_LINK]
     page = Page(
-        slug=slug or _slugify(question),
+        slug=slug,
         title=title or question.strip(),
         topics=list(topics),
         links=page_links,

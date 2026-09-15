@@ -50,7 +50,15 @@ shown to it. The model cannot remove a cited claim — given that power in a liv
 run it deleted most of them — so two claims that disagree are settled by the
 wiki's supersession on `key` instead. The caller picks the depth with `max_sources`
 (`hai-research ask --max-sources N`, the plugin's `sources` argument), 1 to
-`MAX_SOURCES` (12), default 3. The model is reached **only through the context proxy** on `:18701`
+`MAX_SOURCES` (12), default 3. A wikilink names a page by slug, which is what
+`Wiki.lint` resolves it against, so every step is shown the slugs the wiki already
+has and the links it proposes are kept only as slugs: pages that exist first, then
+new topics of at most `LINK_WORDS` words, `MAX_LINKS` in all. Shown that list, the
+model links every page on it, so an existing page is kept only when its slug shares
+a subject word with the question or the digest. A URL, a source's
+title or the prompt's own placeholder names no page and is left out; a run left
+with no usable link hangs its page off the `research` hub rather than losing its
+claims. The model is reached **only through the context proxy** on `:18701`
 (OpenAI-compatible `POST /v1/chat/completions`, this lane's own `research`
 token as a bearer — never the gateway's, because by then it has read untrusted
 web pages and only `gateway` may escalate to the cloud), because that is the

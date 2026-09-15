@@ -10,11 +10,13 @@ import pytest
 from hai_research.fetch import FetchedPage
 from hai_research.synth import (
     DEFAULT_PROXY,
+    MAX_LINKS,
     REPORT_CHARS,
     SOURCE_CHARS,
     Draft,
     SynthError,
     build_prompt,
+    clean_links,
     parse_drafts,
     proxy_chat,
     render_report,
@@ -104,6 +106,43 @@ def test_parse_drafts_reads_a_fenced_object():
     )
     assert (digest, links) == ("d", ["Linting"])
     assert drafts == [Draft(text="t", source=1, quote="q", key="speed-of-it", confidence=0.8)]
+
+
+def test_links_become_page_slugs_and_what_names_no_page_is_left_out():
+    # Every junk entry here is one the live model sent, 2026-09-15.
+    proposed = [
+        "https://github.com/ggml-org/llama.cpp/discussions/23109",
+        "llmrequirements.com/cuda-vs-vulkan-llama-cpp",
+        "CUDA vs Vulkan for llama.cpp: Which Backend Should You Actually Run?",
+        "wiki-page-slug",
+        "Vulkan vs CUDA",
+        "vulkan  vs cuda",
+        "the-page-itself",
+        "Python Tooling",
+        "what-is-the-ddgs-python-package-used-for",
+        "what-is-the-meaning-of-life",
+    ]
+    pages = ["what-is-the-ddgs-python-package-used-for", "what-is-the-meaning-of-life"]
+    about = "how do python programs query duckduckgo"
+    assert clean_links(proposed, pages=pages, own="the-page-itself", about=about) == [
+        "what-is-the-ddgs-python-package-used-for",  # a page that exists, however long, first
+        "vulkan-vs-cuda",
+        "python-tooling",
+    ]
+    assert len(clean_links([f"topic {n}" for n in range(9)])) == MAX_LINKS
+
+
+def test_an_existing_page_that_only_shares_question_words_is_not_linked():
+    # Live, 2026-09-15: shown four pages, the model linked every one of them.
+    pages = ["what-is-the-meaning-of-life", "linting"]
+    about = "what is the python package used for linting"
+    assert clean_links(pages, pages=pages, about=about) == ["linting"]
+
+
+def test_the_prompt_offers_the_pages_the_wiki_already_has():
+    assert "WIKI PAGES: (none yet)" in build_prompt("q", [source()])[1]["content"]
+    content = build_prompt("q", [source()], pages=["linting", "rust"])[1]["content"]
+    assert "WIKI PAGES: linting, rust" in content
 
 
 @pytest.mark.parametrize("reply", ["not json at all", "[1, 2]", '{"claims": "none"}', "{}"])

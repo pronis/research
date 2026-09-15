@@ -14,8 +14,8 @@ import pytest
 
 from hai_research.panel import custom_event, validate
 from hai_research.polite import RateLimiter
-from hai_research.synth import SynthError, research
-from hai_research.wiki import PARAPHRASED, QUOTED, Wiki
+from hai_research.synth import HUB_LINK, SynthError, research
+from hai_research.wiki import PARAPHRASED, QUOTED, Page, Wiki
 
 QUESTION = "what replaced flake8 and isort in python linting"
 
@@ -136,7 +136,7 @@ def test_a_question_becomes_a_cited_page_and_a_valid_panel(make_server, tmp_path
     assert all(c.source_url for c in page.claims), "the page carries cited claims only"
     assert page.claims[0].source_url == f"{base_url}/ruff"
     assert page.claims[1].source_url == f"{base_url}/isort"
-    assert page.links == ["Python Tooling", "Linting"]
+    assert page.links == ["python-tooling", "linting"]
 
     # The uncited claim is marked, never silently kept and never a page claim.
     assert result.unverified == ["Every large Python project has migrated to it by now."]
@@ -168,8 +168,8 @@ def test_the_page_round_trips_through_the_wiki_it_was_saved_to(make_server, tmp_
     assert validate(custom_event(reloaded)["value"]) == []
     # Structurally sound: the only findings are the ones a one-page wiki always has.
     assert [(f.kind, f.detail) for f in wiki.lint(as_of="2026-09-04")] == [
-        ("dead_link", "Python Tooling"),
-        ("dead_link", "Linting"),
+        ("dead_link", "python-tooling"),
+        ("dead_link", "linting"),
         ("orphan", ""),
     ]
 
@@ -246,6 +246,26 @@ def test_a_report_claim_restated_against_a_later_source_is_not_added_twice(
         result = run(base_url, Wiki(tmp_path / "review"), chat=scripted(STEP_1, json.dumps(step_2)))
     assert [c.text for c in result.page.claims] == [RUFF_CLAIM, ISORT_CLAIM]
     assert result.page.claims[0].source_url == f"{base_url}/ruff", "the first citation stays"
+
+
+def test_a_page_links_to_the_wiki_pages_it_was_shown(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "review")
+    wiki.save(Page(slug="linting", title="Linting", links=["ruff"]))
+    seen: list[str] = []
+    with make_server(WebHandler) as base_url:
+        result = run(base_url, wiki, chat=scripted(STEP_1, STEP_2, seen=seen))
+    assert "WIKI PAGES: linting" in seen[0], "the page being written is not offered"
+    assert result.page.links == ["linting", "python-tooling"]
+    assert ("dead_link", "linting") not in [(f.kind, f.detail) for f in wiki.lint()]
+
+
+def test_a_run_whose_links_are_all_junk_keeps_its_claims_under_the_hub(make_server, tmp_path):
+    junk = {"links": ["https://example.test/page", "wiki-page-slug"]}
+    steps = [json.dumps({**json.loads(step), **junk}) for step in (STEP_1, STEP_2)]
+    with make_server(WebHandler) as base_url:
+        result = run(base_url, Wiki(tmp_path / "review"), chat=scripted(*steps))
+    assert result.page.links == [HUB_LINK]
+    assert [c.text for c in result.page.claims] == [RUFF_CLAIM, ISORT_CLAIM]
 
 
 def test_one_unreadable_reply_costs_its_source_not_the_report(make_server, tmp_path):
