@@ -35,24 +35,21 @@ is why the combined tools took over so quickly across the ecosystem.</p>
     "/broken": b"",
 }
 
-REPLY = json.dumps(
+RUFF_CLAIM = "Ruff is a Python linter and formatter written in Rust."
+ISORT_CLAIM = "Folding import sorting into the linter removes the ordering problem."
+
+# The report is written one source per call: step 1 reads /ruff, step 2 /isort.
+STEP_1 = json.dumps(
     {
-        "digest": "Ruff, one Rust binary, took over the jobs flake8 and isort did separately.",
-        "links": ["Python Tooling", "Linting"],
+        "digest": "Ruff is one Rust tool.",
+        "links": ["Python Tooling"],
         "claims": [
             {
-                "text": "Ruff is a Python linter and formatter written in Rust.",
+                "text": RUFF_CLAIM,
                 "source": 1,
                 "quote": "written in Rust",
                 "key": "what-it-is",
                 "confidence": 0.9,
-            },
-            {
-                "text": "Folding import sorting into the linter removes the ordering problem.",
-                "source": 2,
-                "quote": None,
-                "key": "why-it-won",
-                "confidence": 0.62,
             },
             {
                 "text": "Every large Python project has migrated to it by now.",
@@ -63,6 +60,33 @@ REPLY = json.dumps(
         ],
     }
 )
+STEP_2 = json.dumps(
+    {
+        "digest": "Ruff, one Rust binary, took over the jobs flake8 and isort did separately.",
+        "links": ["Python Tooling", "Linting"],
+        "claims": [
+            {
+                "text": ISORT_CLAIM,
+                "source": 2,
+                "quote": None,
+                "key": "why-it-won",
+                "confidence": 0.62,
+            },
+        ],
+    }
+)
+
+
+def scripted(*replies, seen=None):
+    """The model, one reply per step, recording what each step was shown."""
+    queue = list(replies)
+
+    def chat(messages):
+        if seen is not None:
+            seen.append(messages[-1]["content"])
+        return queue.pop(0)
+
+    return chat
 
 
 class WebHandler(BaseHTTPRequestHandler):
@@ -89,13 +113,13 @@ def scripted_search(base_url):
     return search_fn
 
 
-def run(base_url, wiki, chat=lambda messages: REPLY):
+def run(base_url, wiki, chat=None):
     return research(
         QUESTION,
         wiki=wiki,
         slug="ruff",
         topics=["python", "tooling"],
-        chat=chat,
+        chat=chat or scripted(STEP_1, STEP_2),
         search_kwargs={"search_fn": scripted_search(base_url), "limiter": RateLimiter(0)},
         limiter=RateLimiter(0),
         on="2026-09-04",
@@ -139,10 +163,8 @@ def test_the_page_round_trips_through_the_wiki_it_was_saved_to(make_server, tmp_
     reloaded = wiki.load("ruff")
     assert reloaded.title == QUESTION
     assert reloaded.topics == ["python", "tooling"]
-    assert [c.text for c in reloaded.claims] == [
-        "Ruff is a Python linter and formatter written in Rust.",
-        "Folding import sorting into the linter removes the ordering problem.",
-    ]
+    assert [c.text for c in reloaded.claims] == [RUFF_CLAIM, ISORT_CLAIM]
+    assert reloaded.digest == json.loads(STEP_2)["digest"], "the last step's rewrite wins"
     assert validate(custom_event(reloaded)["value"]) == []
     # Structurally sound: the only findings are the ones a one-page wiki always has.
     assert [(f.kind, f.detail) for f in wiki.lint(as_of="2026-09-04")] == [
@@ -192,14 +214,55 @@ def test_a_repeat_question_does_not_readd_a_claim_that_only_differs_by_case_or_s
     assert second.page.claims == []
 
 
-def test_the_model_sees_the_fetched_text_of_every_readable_source(make_server, tmp_path):
+def test_each_step_sees_the_report_so_far_and_only_its_own_source(make_server, tmp_path):
     seen: list[str] = []
-
-    def chat(messages):
-        seen.append(messages[-1]["content"])
-        return REPLY
-
     with make_server(WebHandler) as base_url:
-        run(base_url, Wiki(tmp_path / "review"), chat=chat)
-    assert "written in Rust" in seen[0] and "ordering problem" in seen[0]
-    assert "SOURCE 2" in seen[0] and "SOURCE 3" not in seen[0]
+        run(base_url, Wiki(tmp_path / "review"), chat=scripted(STEP_1, STEP_2, seen=seen))
+
+    assert len(seen) == 2, "one model call per readable source"
+    assert "SOURCE 1" in seen[0] and "written in Rust" in seen[0]
+    assert "ordering problem" not in seen[0]
+    # The second call carries what the first one concluded, never the page it read.
+    assert "SOURCE 2" in seen[1] and "ordering problem" in seen[1]
+    assert f"[c1] (source 1) {RUFF_CLAIM}" in seen[1]
+    assert "single binary" not in seen[1]
+
+
+def test_a_later_source_can_take_a_claim_back_out(make_server, tmp_path):
+    step_2_drops = json.dumps({**json.loads(STEP_2), "drop": ["c1"]})
+    with make_server(WebHandler) as base_url:
+        result = run(base_url, Wiki(tmp_path / "review"), chat=scripted(STEP_1, step_2_drops))
+    assert [c.text for c in result.page.claims] == [ISORT_CLAIM]
+    assert result.dropped == [RUFF_CLAIM], "a dropped cited claim is reported, not lost quietly"
+
+
+def test_one_unreadable_reply_costs_its_source_not_the_report(make_server, tmp_path):
+    with make_server(WebHandler) as base_url:
+        result = run(base_url, Wiki(tmp_path / "review"), chat=scripted("not json", STEP_2))
+    assert [c.text for c in result.page.claims] == [ISORT_CLAIM]
+    assert result.page.claims[0].source_url == f"{base_url}/isort"
+
+
+@pytest.mark.parametrize("count", [0, 13])
+def test_a_source_count_outside_the_cap_is_refused_before_any_search(count):
+    def search_fn(query, **kwargs):
+        raise AssertionError("searched anyway")
+
+    with pytest.raises(SynthError, match="1-12"):
+        research(QUESTION, max_sources=count, search_kwargs={"search_fn": search_fn})
+
+
+def test_a_deeper_run_asks_search_for_enough_results_to_fill_it():
+    asked: dict = {}
+
+    def search_fn(query, **kwargs):
+        asked.update(kwargs)
+        return []
+
+    with pytest.raises(SynthError, match="nothing readable"):
+        research(
+            QUESTION,
+            max_sources=8,
+            search_kwargs={"search_fn": search_fn, "limiter": RateLimiter(0)},
+        )
+    assert asked["max_results"] == 16

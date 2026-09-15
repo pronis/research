@@ -28,7 +28,7 @@ from typing import Any
 
 from .panel import panel
 from .review import ReviewDir
-from .synth import DEFAULT_MAX_SOURCES, ChatFn, proxy_chat, research
+from .synth import DEFAULT_MAX_SOURCES, MAX_SOURCES, ChatFn, proxy_chat, research
 from .wiki import Wiki
 
 # `hai-research/src/hai_research/cli.py` -> `hai-research`. Resolved from this
@@ -119,6 +119,7 @@ def cmd_ask(
         "markdown": markdown,
         "sources": [source.url for source in result.sources],
         "unverified": result.unverified,
+        "dropped": result.dropped,
     }
 
 
@@ -140,7 +141,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     ask = sub.add_parser("ask", parents=[wiki_parent], help="research a question into the wiki")
     ask.add_argument("question")
-    ask.add_argument("--max-sources", type=int, default=DEFAULT_MAX_SOURCES)
+    ask.add_argument(
+        "--max-sources",
+        type=int,
+        default=DEFAULT_MAX_SOURCES,
+        help=f"readable pages to build the report from, 1-{MAX_SOURCES}",
+    )
 
     return parser
 

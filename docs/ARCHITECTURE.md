@@ -43,7 +43,7 @@ so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |
 | managed agents | out | the gateway's `/v1/managed-agents`; the `Dispatcher` keeps nothing between tasks. |
 | skill staging | out | `vetter.py`'s two gates before staging; a staged skill is inert until approved. |
-| engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then hai-surface's `research.run` on `:18700`, which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
+| engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then hai-surface's `research.run` on `:18700`, carrying the model's own choice of `sources` (1-12, default 3), which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
 | review directory | out | `review.py` — one git repository, every background pass a commit. |
 
 ## Modules

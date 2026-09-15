@@ -45,6 +45,9 @@ logger = logging.getLogger(__name__)
 # is what keeps them honest.
 #: `cli.MAX_QUESTION_CHARS`.
 MAX_QUESTION_CHARS = 500
+#: `synth.DEFAULT_MAX_SOURCES` and `synth.MAX_SOURCES`.
+DEFAULT_SOURCES = 3
+MAX_SOURCES = 12
 #: `cli.DEFAULT_WIKI`, resolved from this file rather than from cli.py's
 #: REPO_ROOT — both sit one directory apart inside the same package.
 DEFAULT_WIKI = Path(__file__).resolve().parents[2] / "var" / "review" / "wiki"
@@ -157,7 +160,13 @@ def frame_reply(raw: str | bytes) -> tuple[bool, str] | None:
     return None
 
 
-def start_run(question: str, *, url: str = DEFAULT_SURFACE, timeout: float = HANDSHAKE_S) -> str:
+def start_run(
+    question: str,
+    sources: int = DEFAULT_SOURCES,
+    *,
+    url: str = DEFAULT_SURFACE,
+    timeout: float = HANDSHAKE_S,
+) -> str:
     """Hand the question to hai-surface and return once it says the run started."""
     from websockets.sync.client import connect  # openjarvis's own dependency
 
@@ -174,7 +183,9 @@ def start_run(question: str, *, url: str = DEFAULT_SURFACE, timeout: float = HAN
             open_timeout=timeout,
             max_size=None,
         ) as socket:
-            socket.send(json.dumps({"type": "research.run", "question": question}))
+            socket.send(
+                json.dumps({"type": "research.run", "question": question, "sources": sources})
+            )
             while True:
                 reply = frame_reply(socket.recv(timeout=timeout))
                 if reply is None:
@@ -198,7 +209,7 @@ class ResearchTool(BaseTool):
     def __init__(
         self,
         *,
-        start: Callable[[str], str] = start_run,
+        start: Callable[[str, int], str] = start_run,
         skills_root: Path = DEFAULT_SKILLS,
         wiki_root: Path = DEFAULT_WIKI,
         audit: Path = DEFAULT_AUDIT,
@@ -228,6 +239,16 @@ class ResearchTool(BaseTool):
                             f"The question to research, up to {MAX_QUESTION_CHARS} characters."
                         ),
                     },
+                    "sources": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MAX_SOURCES,
+                        "description": (
+                            f"How many web pages to read, 1-{MAX_SOURCES} (default"
+                            f" {DEFAULT_SOURCES}). Each adds about a minute; ask for more"
+                            " when the question is broad or the sources may disagree."
+                        ),
+                    },
                 },
                 "required": ["question"],
             },
@@ -240,6 +261,14 @@ class ResearchTool(BaseTool):
             return self._fail("no question given")
         if len(question) > MAX_QUESTION_CHARS:
             return self._fail(f"question is over {MAX_QUESTION_CHARS} characters")
+        raw_sources = params.get("sources")
+        try:
+            # A model often sends "5" for 5; a bool is an int to Python, never a count.
+            sources = DEFAULT_SOURCES if raw_sources is None else int(raw_sources)
+        except (TypeError, ValueError):
+            sources = 0
+        if isinstance(raw_sources, bool) or not 1 <= sources <= MAX_SOURCES:
+            return self._fail(f"sources must be a whole number from 1 to {MAX_SOURCES}")
 
         decision = capability(
             question,
@@ -259,14 +288,15 @@ class ResearchTool(BaseTool):
                     success=True,
                 )
         try:
-            self._start(question)
+            self._start(question, sources)
         except ResearchToolError as exc:
             return self._fail(str(exc))
         verdict = decision.verdict.value if decision is not None else "no library"
         return ToolResult(
             tool_name=self.tool_id,
             content=(
-                f"Researching {question!r} (verdict: {verdict}). It takes a few minutes."
+                f"Researching {question!r} from {sources} sources (verdict: {verdict})."
+                " It takes a few minutes."
                 " The finished page arrives on every open surface as a panel, and is"
                 " listed by `hai-research list` from then on."
             ),

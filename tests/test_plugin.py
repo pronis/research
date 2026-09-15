@@ -29,12 +29,14 @@ class Spy:
 
     def __init__(self, error: str = "") -> None:
         self.questions: list[str] = []
+        self.sources: list[int] = []
         self.error = error
 
-    def __call__(self, question: str) -> str:
+    def __call__(self, question: str, sources: int) -> str:
         if self.error:
             raise ResearchToolError(self.error)
         self.questions.append(question)
+        self.sources.append(sources)
         return question
 
 
@@ -56,6 +58,7 @@ def test_the_tool_is_registered_under_research():
     spec = ToolRegistry.create("research").spec
     assert spec.name == "research"
     assert spec.parameters["required"] == ["question"]
+    assert spec.parameters["properties"]["sources"]["maximum"] == plugin.MAX_SOURCES
 
 
 def test_a_covered_question_answers_can_without_a_run(tool, tmp_path: Path):
@@ -74,6 +77,7 @@ def test_an_uncovered_question_starts_one_background_run(tool, tmp_path: Path):
     result = tool(spy).execute(question="what changed in the caddy reverse proxy config")
     assert result.success
     assert spy.questions == ["what changed in the caddy reverse proxy config"]
+    assert spy.sources == [plugin.DEFAULT_SOURCES]
     assert "minutes" in result.content
     row = json.loads((tmp_path / "verdicts.jsonl").read_text().splitlines()[-1])
     assert row["verdict"] == Verdict.ESCALATE.value
@@ -85,6 +89,15 @@ def test_a_refused_run_is_reported_not_swallowed(tool):
     )
     assert not result.success
     assert "already going" in result.content
+
+
+def test_the_agent_chooses_how_many_sources_a_run_reads(tool):
+    spy = Spy()
+    question = "what changed in the caddy reverse proxy config"
+    assert tool(spy).execute(question=question, sources="8").success
+    for bad in (0, 13, "many", True):
+        assert not tool(spy).execute(question=question, sources=bad).success
+    assert spy.sources == [8]
 
 
 def test_an_empty_question_never_reaches_the_surface(tool):
@@ -134,13 +147,13 @@ def test_start_run_speaks_the_gateway_protocol(tmp_path: Path, monkeypatch):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            assert start_run("why", url=f"ws://127.0.0.1:{port}", timeout=5) == "why"
+            assert start_run("why", 7, url=f"ws://127.0.0.1:{port}", timeout=5) == "why"
         finally:
             server.shutdown()
             thread.join(timeout=2)
 
     assert seen["auth"] == "Bearer s3cret"
-    assert seen["sent"] == {"type": "research.run", "question": "why"}
+    assert seen["sent"] == {"type": "research.run", "question": "why", "sources": 7}
 
 
 def test_a_dead_surface_is_one_message(monkeypatch):
@@ -180,5 +193,7 @@ def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
     from hai_research import cli, synth
 
     assert plugin.MAX_QUESTION_CHARS == cli.MAX_QUESTION_CHARS
+    assert plugin.DEFAULT_SOURCES == synth.DEFAULT_MAX_SOURCES
+    assert plugin.MAX_SOURCES == synth.MAX_SOURCES
     assert plugin.DEFAULT_WIKI == cli.DEFAULT_WIKI
     assert plugin.token_path() == synth.token_path()

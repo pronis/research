@@ -99,6 +99,7 @@ def test_ask_writes_a_page_whose_panel_validates(make_server, tmp_path):
     assert validate(result["panel"]) == []
     assert result["sources"] == [f"{base_url}/ruff"]
     assert result["unverified"] == []
+    assert result["dropped"] == []
     assert result["markdown"] == wiki.path(result["slug"]).read_text()
 
 
@@ -193,6 +194,15 @@ def test_main_rejects_an_over_long_question_before_touching_the_wiki(tmp_path, c
 
     assert rc == 1
     assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_main_takes_the_argv_the_gateway_builds_and_refuses_too_many_sources(tmp_path, capsys):
+    # hai-surface sends `ask --max-sources N -- <question>`, so a question
+    # starting with a dash is still the question, never an option.
+    rc = main(["ask", "--max-sources", "13", "--wiki", str(tmp_path / "wiki"), "--", "-x why"])
+
+    assert rc == 1
+    assert json.loads(capsys.readouterr().out) == {"error": "max_sources must be 1-12, got 13"}
 
 
 def test_wiki_defaults_from_this_files_own_path_not_the_working_directory():

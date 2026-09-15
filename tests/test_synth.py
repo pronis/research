@@ -10,14 +10,18 @@ import pytest
 from hai_research.fetch import FetchedPage
 from hai_research.synth import (
     DEFAULT_PROXY,
+    REPORT_CHARS,
+    SOURCE_CHARS,
     Draft,
     SynthError,
     build_prompt,
     parse_drafts,
     proxy_chat,
+    render_report,
     verify,
 )
 from hai_research.taint import TAINT
+from hai_research.wiki import PARAPHRASED, Claim
 
 SOURCE_TEXT = "Ruff replaced flake8 and isort in one binary. It is written in Rust."
 
@@ -78,16 +82,40 @@ def test_prompt_frames_fetched_pages_as_untrusted_data():
     assert SOURCE_TEXT in messages[1]["content"]
 
 
+def cited(text: str) -> Claim:
+    return Claim(text=text, source_url=source().url, grade=PARAPHRASED)
+
+
+def test_a_short_report_is_shown_whole_and_not_told_to_compact():
+    report = render_report("d", [cited("one")], [source()])
+    assert report == ("DIGEST: d\n[c1] (source 1) one", False)
+    content = build_prompt("q", [source()], digest="d", claims=[cited("one")])[1]["content"]
+    assert "size budget" not in content
+
+
+def test_the_prompt_stays_bounded_however_long_the_report_grows():
+    claims = [cited(f"claim {n} " + "x" * 100) for n in range(300)]
+    content = build_prompt("q", [source()], digest="d", claims=claims)[1]["content"]
+    assert len(content) < REPORT_CHARS + SOURCE_CHARS + 500
+    assert "over its size budget" in content
+    assert "more claims kept, not shown" in content
+
+
 def test_parse_drafts_reads_a_fenced_object():
-    digest, links, drafts = parse_drafts(
+    digest, links, drafts, drop = parse_drafts(
         '```json\n{"digest": "d", "links": ["Linting"], "claims": ['
         '{"text": "t", "source": 1, "quote": "q", "key": "Speed Of It", "confidence": 0.8}]}\n```'
     )
-    assert (digest, links) == ("d", ["Linting"])
+    assert (digest, links, drop) == ("d", ["Linting"], [])
     assert drafts == [Draft(text="t", source=1, quote="q", key="speed-of-it", confidence=0.8)]
 
 
-@pytest.mark.parametrize("reply", ["not json at all", "[1, 2]", '{"claims": []}'])
+def test_parse_drafts_reads_drop_labels_as_report_positions():
+    *_, drafts, drop = parse_drafts('{"claims": [], "drop": ["c2", 3, " C1 ", "junk"]}')
+    assert (drafts, drop) == ([], [1, 2, 0])
+
+
+@pytest.mark.parametrize("reply", ["not json at all", "[1, 2]", '{"claims": "none"}', "{}"])
 def test_parse_drafts_refuses_a_shape_it_cannot_read(reply):
     with pytest.raises(SynthError):
         parse_drafts(reply)
@@ -128,9 +156,10 @@ def test_confidence_comes_back_as_an_annotation_and_never_reaches_the_claim():
     assert not hasattr(claims[0], "confidence")
 
 
-def test_verify_refuses_a_synthesis_with_nothing_cited():
-    with pytest.raises(SynthError):
-        verify([Draft(text="all vibes", source=None)], [source()])
+def test_a_step_with_nothing_cited_verifies_to_no_claims():
+    # One source adding nothing is not a failed run; `research` decides that at the end.
+    claims, unverified, _ = verify([Draft(text="all vibes", source=None)], [source()])
+    assert (claims, unverified) == ([], ["all vibes"])
 
 
 def test_a_claim_inherits_its_source_retrieval_date_and_taint_stays_on_the_page():
