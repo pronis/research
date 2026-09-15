@@ -31,6 +31,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).last_body = body
         if self.headers.get("Authorization") != "Bearer local-secret":
             self.send_response(401)
             self.end_headers()
@@ -52,6 +53,12 @@ def test_proxy_chat_speaks_openai_over_the_context_proxy(make_server):
             [{"role": "user", "content": "hello"}], base_url=base_url, token="local-secret"
         )
     assert json.loads(reply)["content"] == "hello"
+
+
+def test_proxy_chat_turns_the_models_thinking_off(make_server):
+    with make_server(ProxyHandler) as base_url:
+        proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
+    assert ProxyHandler.last_body["chat_template_kwargs"] == {"enable_thinking": False}
 
 
 def test_proxy_chat_carries_the_shared_local_token(make_server):

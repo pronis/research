@@ -127,7 +127,17 @@ def proxy_chat(
     timeout: float = DEFAULT_TIMEOUT,
 ) -> str:
     """One non-streaming completion through :18701. The seam tests replace."""
-    body = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
+    # Nemotron's chat template thinks by default, and it sometimes writes the whole
+    # answer inside the unclosed think block: `content` comes back "" with the JSON
+    # in `reasoning_content` (seen 2026-09-15). Every caller here wants bare JSON.
+    body = json.dumps(
+        {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+    ).encode()
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions",
         data=body,
