@@ -119,7 +119,6 @@ def cmd_ask(
         "markdown": markdown,
         "sources": [source.url for source in result.sources],
         "unverified": result.unverified,
-        "dropped": result.dropped,
     }
 
 

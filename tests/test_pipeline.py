@@ -228,12 +228,12 @@ def test_each_step_sees_the_report_so_far_and_only_its_own_source(make_server, t
     assert "single binary" not in seen[1]
 
 
-def test_a_later_source_can_take_a_claim_back_out(make_server, tmp_path):
+def test_the_model_cannot_take_a_cited_claim_back_out(make_server, tmp_path):
+    # Live, 2026-09-15: given a `drop`, Nemotron Nano removed 8 of 11 cited claims.
     step_2_drops = json.dumps({**json.loads(STEP_2), "drop": ["c1"]})
     with make_server(WebHandler) as base_url:
         result = run(base_url, Wiki(tmp_path / "review"), chat=scripted(STEP_1, step_2_drops))
-    assert [c.text for c in result.page.claims] == [ISORT_CLAIM]
-    assert result.dropped == [RUFF_CLAIM], "a dropped cited claim is reported, not lost quietly"
+    assert [c.text for c in result.page.claims] == [RUFF_CLAIM, ISORT_CLAIM]
 
 
 def test_one_unreadable_reply_costs_its_source_not_the_report(make_server, tmp_path):

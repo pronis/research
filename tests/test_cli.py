@@ -99,7 +99,6 @@ def test_ask_writes_a_page_whose_panel_validates(make_server, tmp_path):
     assert validate(result["panel"]) == []
     assert result["sources"] == [f"{base_url}/ruff"]
     assert result["unverified"] == []
-    assert result["dropped"] == []
     assert result["markdown"] == wiki.path(result["slug"]).read_text()
 
 

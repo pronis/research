@@ -43,11 +43,12 @@ the readable results, and hands the fetched text to the local model for
 synthesis; `research()` returns the wiki page and saves it to the review
 directory. The report is written one source per model call: each call sees the
 report so far (digest and claims, never the earlier pages) plus one new source,
-and answers with a rewritten digest, the claims that source adds, and the claims
-it takes back out (`dropped` on the result). The prompt therefore stays near
-`REPORT_CHARS + SOURCE_CHARS` however many sources a run reads; past
-`REPORT_CHARS` the model is told to compact and the rest of the report is kept
-on the page but not shown to it. The caller picks the depth with `max_sources`
+and answers with a rewritten digest and the claims that source adds. The prompt
+therefore stays near `REPORT_CHARS + SOURCE_CHARS` however many sources a run
+reads; past `REPORT_CHARS` the rest of the report is kept on the page but not
+shown to it. The model cannot remove a cited claim — given that power in a live
+run it deleted most of them — so two claims that disagree are settled by the
+wiki's supersession on `key` instead. The caller picks the depth with `max_sources`
 (`hai-research ask --max-sources N`, the plugin's `sources` argument), 1 to
 `MAX_SOURCES` (12), default 3. The model is reached **only through the context proxy** on `:18701`
 (OpenAI-compatible `POST /v1/chat/completions`, this lane's own `research`

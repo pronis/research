@@ -20,12 +20,14 @@ the compiler is the worst-calibrated model in the stack).
 The report is written one source at a time, not in one call over every source.
 Each call carries the report so far — its digest and its claims, never the
 pages they came from — plus the one new source in full, and answers with a
-rewritten digest, the claims that source adds, and the claims it makes wrong or
-redundant. The prompt is therefore bounded by ``REPORT_CHARS + SOURCE_CHARS``
-however many sources a run reads, which is what lets the caller ask for more
-than a handful without leaving the model's window. When the report outgrows its
-budget the model is told to compact it, and the part past the budget is kept on
-the page but not shown.
+rewritten digest and the claims that source adds. The prompt is therefore
+bounded by ``REPORT_CHARS + SOURCE_CHARS`` however many sources a run reads,
+which is what lets the caller ask for more than a handful without leaving the
+model's window; past ``REPORT_CHARS`` the rest of the report is kept on the page
+but not shown. The model never takes a cited claim back out: asked to name the
+claims a new source made wrong, Nemotron Nano dropped 8 of 11 in a live run
+(2026-09-15), most of them ones the new source agreed with. Two claims that
+disagree are settled by the wiki's own supersession on ``key`` at ingest.
 """
 
 from __future__ import annotations
@@ -80,10 +82,8 @@ SYSTEM_PROMPT = (
     '"links": ["Related Page", ...], '
     '"claims": [{"text": "one sentence", "source": <source number or null>, '
     '"quote": "<verbatim span from that source, or null>", '
-    '"key": "kebab-aspect", "confidence": 0.0-1.0}], '
-    '"drop": ["c2", ...]}\n'
+    '"key": "kebab-aspect", "confidence": 0.0-1.0}]}\n'
     "claims holds only what the new source adds; never repeat a claim the report has. "
-    "drop names report claims the new source shows wrong or makes redundant. "
     "quote must be copied character for character from the source it cites. "
     "Set source to null for anything the sources do not support."
 )
@@ -112,8 +112,6 @@ class ResearchResult:
     unverified: list[str] = field(default_factory=list)
     # claim id -> the model's own number. An annotation, never a tie-breaker.
     confidence: dict[str, float] = field(default_factory=dict)
-    # Cited claims the model took back out while compacting or correcting.
-    dropped: list[str] = field(default_factory=list)
 
 
 # --- the context proxy is the only way to a model -----------------------------
@@ -183,17 +181,15 @@ def proxy_chat(
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 _KEY_CHARS = re.compile(r"[^a-z0-9]+")
-_CLAIM_LABEL = re.compile(r"c?(\d+)")
 
 
 def _slugify(text: str, *, limit: int = 60) -> str:
     return _KEY_CHARS.sub("-", text.lower()).strip("-")[:limit].strip("-")
 
 
-def parse_drafts(reply: str) -> tuple[str, list[str], list[Draft], list[int]]:
-    """Read one step's JSON: digest, links, new drafts, and the zero-based report
-    positions to drop. A shape we cannot read is an error, never a guess; a
-    source that adds nothing is an empty claim list, not an error."""
+def parse_drafts(reply: str) -> tuple[str, list[str], list[Draft]]:
+    """Read one step's JSON. A shape we cannot read is an error, never a guess;
+    a source that adds nothing is an empty claim list, not an error."""
     try:
         data = json.loads(_FENCE.sub("", reply.strip()))
     except ValueError as exc:
@@ -218,14 +214,8 @@ def parse_drafts(reply: str) -> tuple[str, list[str], list[Draft], list[int]]:
                 confidence=float(confidence) if isinstance(confidence, int | float) else 0.0,
             )
         )
-    raw_drop = data.get("drop")
-    drop = [
-        int(match.group(1)) - 1
-        for label in (raw_drop if isinstance(raw_drop, list) else [])
-        if (match := _CLAIM_LABEL.fullmatch(str(label).strip().lower()))
-    ]
     links = [str(link) for link in data.get("links", []) if str(link).strip()]
-    return str(data.get("digest", "")).strip(), links, drafts, drop
+    return str(data.get("digest", "")).strip(), links, drafts
 
 
 def verify(
@@ -284,18 +274,18 @@ def _read_sources(
 
 def render_report(
     digest: str, claims: Sequence[Claim], sources: Sequence[FetchedPage]
-) -> tuple[str, bool]:
-    """The report as the model sees it, cut at ``REPORT_CHARS``; True when cut."""
+) -> str:
+    """The report as the model sees it, cut at ``REPORT_CHARS``."""
     numbers = {page.url: n for n, page in enumerate(sources, start=1)}
     text = f"DIGEST: {digest or '(nothing yet)'}"
     for n, claim in enumerate(claims, start=1):
         line = f"\n[c{n}] (source {numbers.get(claim.source_url or '', '?')}) {claim.text}"
         if len(text) + len(line) > REPORT_CHARS:
-            # ponytail: the tail is hidden, not summarised; the model is asked to
-            # compact below, and a model that never does keeps a bounded prompt.
-            return f"{text}\n[... {len(claims) - n + 1} more claims kept, not shown]", True
+            # ponytail: the newest claims are hidden, not summarised, so past ~60
+            # claims the model may restate one; summarise here if runs get that deep.
+            return f"{text}\n[... {len(claims) - n + 1} more claims kept, not shown]"
         text += line
-    return text, False
+    return text
 
 
 def build_prompt(
@@ -306,12 +296,9 @@ def build_prompt(
     claims: Sequence[Claim] = (),
 ) -> list[dict[str, str]]:
     """One step: the report so far, and the newest source (the last one) in full."""
-    report, over = render_report(digest, claims, sources)
-    if over:
-        report += "\nThe report is over its size budget: drop minor or redundant claims."
     page = sources[-1]
     content = (
-        f"QUESTION: {question}\n\nREPORT SO FAR\n{report}\n\n"
+        f"QUESTION: {question}\n\nREPORT SO FAR\n{render_report(digest, claims, sources)}\n\n"
         f"SOURCE {len(sources)} {page.url}\n<<<\n{page.text[:SOURCE_CHARS]}\n>>>"
     )
     return [
@@ -352,7 +339,6 @@ def research(
     proposed_links: list[str] = []
     claims: list[Claim] = []
     unverified: list[str] = []
-    dropped: list[str] = []
     confidence: dict[str, float] = {}
     bad_reply: SynthError | None = None
     for source in _read_sources(results, max_sources=max_sources, limiter=limiter):
@@ -360,14 +346,11 @@ def research(
         # A proxy that does not answer ends the run; it would fail every step.
         reply = chat(build_prompt(question, sources, digest=digest, claims=claims))
         try:
-            step_digest, step_links, drafts, drop = parse_drafts(reply)
+            step_digest, step_links, drafts = parse_drafts(reply)
         except SynthError as exc:
             bad_reply = exc  # one unreadable reply costs this source, not the report
             continue
         new, step_unverified, step_confidence = verify(drafts, sources, authority=authority)
-        doomed = {i for i in drop if 0 <= i < len(claims)}
-        dropped += [claims[i].text for i in sorted(doomed)]
-        claims = [claim for i, claim in enumerate(claims) if i not in doomed]
         known = {claim.id for claim in claims}
         for claim in new:
             if claim.id not in known:
@@ -407,5 +390,4 @@ def research(
         sources=list(sources),
         unverified=unverified,
         confidence=confidence,
-        dropped=dropped,
     )

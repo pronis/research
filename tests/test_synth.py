@@ -86,33 +86,24 @@ def cited(text: str) -> Claim:
     return Claim(text=text, source_url=source().url, grade=PARAPHRASED)
 
 
-def test_a_short_report_is_shown_whole_and_not_told_to_compact():
-    report = render_report("d", [cited("one")], [source()])
-    assert report == ("DIGEST: d\n[c1] (source 1) one", False)
-    content = build_prompt("q", [source()], digest="d", claims=[cited("one")])[1]["content"]
-    assert "size budget" not in content
+def test_a_short_report_is_shown_whole():
+    assert render_report("d", [cited("one")], [source()]) == "DIGEST: d\n[c1] (source 1) one"
 
 
 def test_the_prompt_stays_bounded_however_long_the_report_grows():
     claims = [cited(f"claim {n} " + "x" * 100) for n in range(300)]
     content = build_prompt("q", [source()], digest="d", claims=claims)[1]["content"]
     assert len(content) < REPORT_CHARS + SOURCE_CHARS + 500
-    assert "over its size budget" in content
     assert "more claims kept, not shown" in content
 
 
 def test_parse_drafts_reads_a_fenced_object():
-    digest, links, drafts, drop = parse_drafts(
+    digest, links, drafts = parse_drafts(
         '```json\n{"digest": "d", "links": ["Linting"], "claims": ['
         '{"text": "t", "source": 1, "quote": "q", "key": "Speed Of It", "confidence": 0.8}]}\n```'
     )
-    assert (digest, links, drop) == ("d", ["Linting"], [])
+    assert (digest, links) == ("d", ["Linting"])
     assert drafts == [Draft(text="t", source=1, quote="q", key="speed-of-it", confidence=0.8)]
-
-
-def test_parse_drafts_reads_drop_labels_as_report_positions():
-    *_, drafts, drop = parse_drafts('{"claims": [], "drop": ["c2", 3, " C1 ", "junk"]}')
-    assert (drafts, drop) == ([], [1, 2, 0])
 
 
 @pytest.mark.parametrize("reply", ["not json at all", "[1, 2]", '{"claims": "none"}', "{}"])
