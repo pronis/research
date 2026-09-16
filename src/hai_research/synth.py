@@ -157,6 +157,12 @@ def read_token(token_file: str | Path | None = None) -> str:
         raise SynthError(f"no local token at {path}: {exc}") from exc
 
 
+#: hai-context's own header and audience name (`identity.py`), restated rather
+#: than imported: sidecars integrate over the wire, not over cross-repo imports.
+AUDIENCE_HEADER = "x-hai-audience"
+SYNTH_AUDIENCE = "synth"
+
+
 def proxy_chat(
     messages: list[dict[str, str]],
     *,
@@ -183,6 +189,11 @@ def proxy_chat(
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token if token is not None else read_token()}",
+            # This lane sends its own system prompt and never runs an agent
+            # loop, so the owner's constitution reaches it only here: the proxy
+            # composes the `synth` audience's sections and prepends them
+            # (hai-context `identity.py`).
+            AUDIENCE_HEADER: SYNTH_AUDIENCE,
         },
     )
     try:
