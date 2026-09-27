@@ -119,3 +119,31 @@ def test_learn_needs_a_readable_doc_and_a_json_reply(seeded: Path):  # noqa: F81
     with pytest.raises(SynthError, match="no name"):
         parse_reply("{}")
     assert build_prompt("t", [])[1]["content"] == "TASK: t\n\n"
+
+
+def test_skill_draft_stages_into_a_root_with_no_decider_and_never_shadows_a_skill(
+    tmp_path: Path, make_server
+):
+    """The coding lane's root is the owner's own: no DECIDER.md, skills this parser never saw."""
+    from hai_research.cli import cmd_skill_draft
+
+    root = tmp_path / "skills"
+    (root / "odd-owner-skill").mkdir(parents=True)
+    (root / "odd-owner-skill" / "SKILL.md").write_text("not even frontmatter")
+    with make_server(DocsHandler) as base:
+        out = cmd_skill_draft(
+            root, "configure a caddy reverse proxy", [f"{base}/caddy"], chat=scripted(DRAFT)
+        )
+        assert out["name"] == "caddy-reverse-proxy"
+        assert Path(out["path"]) == root / STAGED_DIR / "caddy-reverse-proxy" / "SKILL.md"
+        assert Path(out["path"]).is_file() and not (root / "caddy-reverse-proxy").exists()
+        # A second draft under a taken name is refused, staged or active.
+        with pytest.raises(LibraryError, match="already exists"):
+            cmd_skill_draft(root, "again", [f"{base}/caddy"], chat=scripted(DRAFT))
+        with pytest.raises(LibraryError, match="already exists"):
+            cmd_skill_draft(
+                root,
+                "again",
+                [f"{base}/caddy"],
+                chat=scripted({**DRAFT, "name": "odd-owner-skill"}),
+            )

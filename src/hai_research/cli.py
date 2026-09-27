@@ -26,8 +26,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .learn import learn
 from .panel import panel
 from .review import ReviewDir
+from .skills import Library
 from .synth import DEFAULT_MAX_SOURCES, MAX_SOURCES, ChatFn, proxy_chat, research
 from .wiki import Wiki
 
@@ -147,7 +149,31 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"readable pages to build the report from, 1-{MAX_SOURCES}",
     )
 
+    draft = sub.add_parser(
+        "skill-draft", help="learn-first: draft a skill from primary docs into staged/"
+    )
+    draft.add_argument(
+        "--root", type=Path, required=True, help="the skill root whose staged/ gets the draft"
+    )
+    draft.add_argument("--task", required=True, help="what the skill is for")
+    draft.add_argument(
+        "--doc", action="append", required=True, help="a primary doc URL; repeat for more"
+    )
+
     return parser
+
+
+def cmd_skill_draft(
+    root: Path, task: str, docs: list[str], *, chat: ChatFn = proxy_chat
+) -> dict[str, Any]:
+    """The coding lane's learn-first (docs/coding-lane.md §2): a draft staged for trial,
+    never activated. Its name and path are what the lane inlines."""
+    staged = learn(task, docs, Library.for_staging(root), chat=chat)
+    return {
+        "name": staged.name,
+        "path": str(staged.path / "SKILL.md"),
+        "sources": [page.url for page in staged.sources],
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -155,6 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     wiki_root = args.wiki if args.wiki is not None else DEFAULT_WIKI
 
     try:
+        if args.command == "skill-draft":
+            print(json.dumps(cmd_skill_draft(args.root, args.task, args.doc)))
+            return 0
         wiki = Wiki(wiki_root)
         if args.command == "list":
             result = cmd_list(wiki)

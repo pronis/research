@@ -149,6 +149,19 @@ class Library:
             library.staged = _load_dir(root / STAGED_DIR)
         return library
 
+    @classmethod
+    def for_staging(cls, root: str | Path) -> Library:
+        """A library that learn-first can stage a draft into, and nothing more.
+
+        The coding lane drafts into the owner's own skill root, which has no
+        decider and holds skills this parser was never shown, so neither is
+        loaded: `stage` needs only the names already taken, to refuse a draft
+        that would shadow one. Matching over this library returns nothing."""
+        root = Path(root).expanduser()
+        taken = {p.parent.name: None for p in root.glob("*/SKILL.md")}
+        staged = {p.parent.name: None for p in (root / STAGED_DIR).glob("*/SKILL.md")}
+        return cls(root=root, decider="", active=taken, staged=staged)  # type: ignore[arg-type]
+
     def match(self, task: str, *, exclude: Iterable[str] = ()) -> list[Match]:
         """Active skills ranked by lexical overlap with the task. Staged ones never appear."""
         skipped = set(exclude)
