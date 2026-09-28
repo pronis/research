@@ -215,3 +215,16 @@ def test_wiki_defaults_from_this_files_own_path_not_the_working_directory():
     # The wiki sits *inside* a review root, which is what lets `ReviewDir`
     # commit the page itself rather than a copy of it (see cmd_ask).
     assert DEFAULT_WIKI.parent.name == "review"
+
+
+def test_ask_records_the_run_for_the_ledger_even_when_it_fails(tmp_path, monkeypatch):
+    """A `running` line, then `failed` under the same id, naming the job that started it."""
+    import hai_research.cli as cli
+
+    monkeypatch.setenv("HAI_RUN_PARENT", "prospect-1")
+    with pytest.raises(ValueError):
+        cmd_ask(Wiki(tmp_path / "wiki"), "   ")
+    rows = [json.loads(line) for line in cli.RUNS.read_text().splitlines()]
+    assert [r["status"] for r in rows] == ["running", "failed"]
+    assert rows[0]["id"] == rows[1]["id"]
+    assert rows[1]["parent"] == "prospect-1" and rows[1]["seconds"] >= 0

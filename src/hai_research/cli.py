@@ -22,7 +22,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +53,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WIKI = REPO_ROOT / "var" / "review" / "wiki"
 
 MAX_QUESTION_CHARS = 500
+
+#: One line per `ask` for the cockpit's run ledger (hai-surface `runs.py` names
+#: this path): `running` when it starts, then `done` or `failed` under the same
+#: id, and `parent` when a background job launched it (`HAI_RUN_PARENT`).
+RUNS = Path.home() / ".local" / "state" / "hai" / "research" / "runs.jsonl"
+
+
+def _record_run(row: dict[str, Any]) -> None:
+    """Best effort: the ledger is a display, never a reason to fail the research."""
+    try:
+        RUNS.parent.mkdir(parents=True, exist_ok=True)
+        with RUNS.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(row) + "\n")
+    except OSError as err:
+        print(f"could not record the run in {RUNS}: {err}", file=sys.stderr)
 
 
 def cmd_list(wiki: Wiki) -> dict[str, Any]:
@@ -96,6 +114,34 @@ def cmd_ask(
     scripted-model seams the rest of this repo's tests use, never a second
     set of fakes.
     """
+    started = datetime.now(UTC)
+    row = {
+        "id": uuid.uuid4().hex[:12],
+        "at": started.isoformat(),
+        "status": "running",
+        "question": question.strip()[:120],
+        "parent": os.environ.get("HAI_RUN_PARENT"),
+    }
+    _record_run(row)
+    status, sources = "failed", 0
+    try:
+        result = _ask(wiki, question, max_sources=max_sources, chat=chat,
+                      search_kwargs=search_kwargs)
+        status, sources = "done", len(result["sources"])
+        return result
+    finally:
+        seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
+        _record_run({**row, "status": status, "seconds": seconds, "sources": sources})
+
+
+def _ask(
+    wiki: Wiki,
+    question: str,
+    *,
+    max_sources: int,
+    chat: ChatFn,
+    search_kwargs: dict[str, Any] | None,
+) -> dict[str, Any]:
     question = question.strip()
     if not question:
         raise ValueError("question must not be empty")

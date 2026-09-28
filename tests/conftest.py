@@ -26,3 +26,11 @@ def _fake_server(handler_cls: type[BaseHTTPRequestHandler]) -> Iterator[str]:
 @pytest.fixture
 def make_server():
     return _fake_server
+
+
+@pytest.fixture(autouse=True)
+def research_runs_elsewhere(tmp_path, monkeypatch):
+    """`cmd_ask` records every run for the cockpit's run ledger; no test writes the owner's."""
+    from hai_research import cli
+
+    monkeypatch.setattr(cli, "RUNS", tmp_path / "research-runs.jsonl")
