@@ -18,7 +18,6 @@ from enum import Enum
 from pathlib import Path
 
 from .review import ReviewDir
-from .vetter import size_violation
 
 QUOTED = "quoted"
 PARAPHRASED = "paraphrased"
@@ -439,6 +438,10 @@ class Wiki:
         token_budget: int = DEFAULT_TOKEN_BUDGET,
     ) -> list[Finding]:
         """The cheap pass only: structure and age. Never touches a source."""
+        # Imported here: `.vetter` pulls openjarvis's skills (half a second) into
+        # every CLI call, and only the lint uses it.
+        from .vetter import size_violation
+
         pages = {slug: self.load(slug) for slug in self.slugs()}
         inbound = {slug: 0 for slug in pages}
         findings: list[Finding] = []

@@ -228,3 +228,23 @@ def test_ask_records_the_run_for_the_ledger_even_when_it_fails(tmp_path, monkeyp
     assert [r["status"] for r in rows] == ["running", "failed"]
     assert rows[0]["id"] == rows[1]["id"]
     assert rows[1]["parent"] == "prospect-1" and rows[1]["seconds"] >= 0
+
+
+def test_the_cli_starts_without_the_slow_libraries() -> None:
+    """The cockpit runs `list` on every load and its socket waits for it.
+
+    trafilatura and openjarvis's skills took 2.5 of the 2.9 seconds `list` cost,
+    and only `ask`, `skill-draft` and the lint use them: they load there.
+    """
+    import subprocess
+    import sys
+
+    probe = (
+        "import sys, hai_research.cli;"
+        "print(sorted(m for m in sys.modules if m.split('.')[0] in ('trafilatura', 'openjarvis')))"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.strip() == "[]"

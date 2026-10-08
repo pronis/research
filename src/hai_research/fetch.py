@@ -12,8 +12,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import urlparse
 
-import trafilatura
-
 from .fence import url_leaks
 from .polite import RateLimiter
 from .taint import TAINT
@@ -57,6 +55,10 @@ def fetch_page(
             html = response.read()
     except (urllib.error.URLError, OSError) as exc:
         raise FetchError(f"could not fetch {url}: {exc}") from exc
+    # Imported here, not at the top: it costs a second to import, and every
+    # CLI call (`list`, `show`, which the cockpit runs on each load) imports this module.
+    import trafilatura
+
     text = trafilatura.extract(html)
     if not text:
         raise FetchError(f"no extractable content at {url}")

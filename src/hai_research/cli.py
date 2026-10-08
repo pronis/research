@@ -29,10 +29,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .learn import learn
 from .panel import panel
 from .review import ReviewDir
-from .skills import Library
 from .synth import DEFAULT_MAX_SOURCES, MAX_SOURCES, ChatFn, proxy_chat, research
 from .wiki import Wiki
 
@@ -214,6 +212,11 @@ def cmd_skill_draft(
 ) -> dict[str, Any]:
     """The coding lane's learn-first (docs/coding-lane.md §2): a draft staged for trial,
     never activated. Its name and path are what the lane inlines."""
+    # Imported here: they pull openjarvis's skills (half a second) into every
+    # subcommand, and only this one uses them.
+    from .learn import learn
+    from .skills import Library
+
     staged = learn(task, docs, Library.for_staging(root), chat=chat)
     return {
         "name": staged.name,
