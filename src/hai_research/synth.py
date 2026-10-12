@@ -184,7 +184,11 @@ def read_token(token_file: str | Path | None = None) -> str:
 #: hai-context's own header and audience name (`identity.py`), restated rather
 #: than imported: sidecars integrate over the wire, not over cross-repo imports.
 AUDIENCE_HEADER = "x-hai-audience"
-SYNTH_AUDIENCE = "synth"
+KIND_HEADER = "x-hai-kind"
+#: The synthesiser reads web pages, so it gets the trusted reader's sections,
+#: never the owner-only ones (D.84).
+SYNTH_AUDIENCE = "trusted"
+SYNTH_KIND = "research"
 ESCALATE_HEADER = "x-hai-escalate"
 
 
@@ -228,9 +232,10 @@ def proxy_chat(
             "Authorization": f"Bearer {token if token is not None else read_token()}",
             # This lane sends its own system prompt and never runs an agent
             # loop, so the owner's constitution reaches it only here: the proxy
-            # composes the `synth` audience's sections and prepends them
+            # composes the trusted reader's research sections and prepends them
             # (hai-context `identity.py`).
             AUDIENCE_HEADER: SYNTH_AUDIENCE,
+            KIND_HEADER: SYNTH_KIND,
         },
     )
     try:
