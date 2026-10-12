@@ -3,9 +3,9 @@
 This module writes no research logic of its own. `list` reads pages straight
 off `wiki.Wiki`, `show` renders one through `panel.panel`, and `ask` is
 `synth.research` plus the one thing it does not already do: committing the
-page it wrote through `review.ReviewDir`, the same way `prospect.main` commits
-its digests. Everything cited, graded and verified about a page is decided in
-`synth.py` and `wiki.py`; this file only shapes what already exists into JSON.
+page it wrote through `review.ReviewDir`. Everything cited, graded and
+verified about a page is decided in `synth.py` and `wiki.py`; this file only
+shapes what already exists into JSON.
 
 The caller is a subprocess spawned by hai-surface's gateway (Spec 1), reading
 whatever this process writes to stdout. That means two things nowhere else in
@@ -38,9 +38,7 @@ from .wiki import PARAPHRASED, QUOTED, Wiki, parse
 # `hai-research/src/hai_research/cli.py` -> `hai-research`. Resolved from this
 # file rather than `Path.cwd()` because the gateway that spawns this CLI runs
 # from its own repo, not this one — a cwd-relative default would point at
-# whatever directory the gateway happened to start in. `prospect.py`'s
-# `var/wiki` default IS cwd-relative on purpose (it is run from inside this
-# repo by hand or by cron); that is a different caller and stays as it is.
+# whatever directory the gateway happened to start in.
 REPO_ROOT = Path(__file__).resolve().parents[2]
 #: The wiki is a *kind* inside the review directory, not a directory beside it.
 #: `ReviewDir.write(kind, relpath, ...)` lands a file at `<review root>/<kind>/

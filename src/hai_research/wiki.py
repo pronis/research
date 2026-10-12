@@ -349,7 +349,7 @@ def claim_identity(claim: Claim) -> str:
     """Stable cross-run identity: normalized text plus source URL.
 
     Never the raw `text` (the model's phrasing of the same fact varies run
-    to run) and never `key` (a background/prospecting proposal has none
+    to run) and never `key` (a background proposal has none
     until a page decides one) — this is the one thing that stays constant
     when the same finding is surfaced again.
     """

@@ -63,7 +63,6 @@ so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 | `src/hai_research/skills.py` | the skill library — seeded, never cold, one decider file on top |
 | `src/hai_research/dispatch.py` | Stage 4: one fresh managed agent per task, exactly one skill in context |
 | `src/hai_research/codemode.py`, `_codemode_child.py` | Code Mode: one generated program instead of N tool-JSON round-trips, the child run alone |
-| `src/hai_research/prospect.py` | unprompted-but-relevant finds, on a leash (`config/prospect.toml`) |
 | `src/hai_research/vault.py` | Blueprint slot 5: index the Obsidian vault into the `KnowledgeStore` |
 | `src/hai_research/hai_changes.py` | `hai-changes since <ref\|date>` — what background passes did while the owner was away |
 | `src/hai_research/scientist/` | S0–S7: inventory, gaps, interview, plan, populate, adoption, bench — one arc with a person present |
