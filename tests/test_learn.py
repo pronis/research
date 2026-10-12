@@ -186,3 +186,19 @@ def test_skill_draft_escalates_to_reason_unless_told_none(tmp_path: Path):
     assert args.escalate == "reason"
     assert _draft_chat("reason").keywords["escalate"] == "reason"
     assert _draft_chat("none") is proxy_chat
+
+
+def test_skill_draft_from_page_reads_the_wiki_it_is_given(tmp_path: Path, capsys):
+    import json
+
+    from hai_research.cli import main
+
+    wiki = Wiki(tmp_path / "wiki")
+    wiki.save(Page(slug="empty", title="e", links=["x"], claims=[]))
+
+    code = main(["skill-draft", "--wiki", str(tmp_path / "wiki"), "--root", str(tmp_path / "r"),
+                 "--task", "t", "--from-page", "empty"])
+
+    # A page with no cited source is a clean refusal, never a crash on the parser.
+    assert code == 1
+    assert "no docs" in json.loads(capsys.readouterr().out)["error"]
