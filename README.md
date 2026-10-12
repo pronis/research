@@ -21,7 +21,10 @@ promotes them. Every claim carries its source URL, retrieval date and an
 evidence grade that is a fact about the record, never a confidence number:
 `quoted` (verbatim span found in the fetched source), `paraphrased` (URL, no
 span), `inferred` (no source). A newer claim on the same key supersedes its
-predecessor when it wins on recency, authority and grade together; the
+predecessor when it wins on recency, authority and grade together (authority is
+the source's place in the order a critic model ranked the search results, primary
+sources first, or the search engine's own order under `--no-critic` or when the
+critic fails); the
 predecessor stays under `## History` with the date. When the three axes
 disagree both claims stay, marked `disputed`, and the disagreement is written
 under `## Open questions` as a research prompt — never auto-erased. Wikilinks
@@ -50,7 +53,12 @@ shown to it. The model cannot remove a cited claim — given that power in a liv
 run it deleted most of them — so two claims that disagree are settled by the
 wiki's supersession on `key` instead. The caller picks the depth with `max_sources`
 (`hai-research ask --max-sources N`, the plugin's `sources` argument), 1 to
-`MAX_SOURCES` (12), default 3. A wikilink names a page by slug, which is what
+`MAX_SOURCES` (12), default 3. By default (`--critic`) the run searches for three
+times as many results (at most 20), and one call to the `reason` model through the
+proxy, with the results framed as untrusted data, ranks them for primary sources and
+drops the useless ones; pages are read in that order and the rank is each source's
+authority. A critic that fails leaves search order in place and `critic_error` in the
+output. A wikilink names a page by slug, which is what
 `Wiki.lint` resolves it against, so every step is shown the slugs the wiki already
 has and the links it proposes are kept only as slugs: pages that exist first, then
 new topics of at most `LINK_WORDS` words, `MAX_LINKS` in all. Shown that list, the

@@ -13,6 +13,7 @@ from hai_research.synth import SynthError
 from hai_research.taint import TAINT
 from hai_research.verdict import Task, Verdict, decide
 from hai_research.vetter import VetError
+from hai_research.wiki import Page, Wiki
 from tests.test_skills import seeded  # noqa: F401
 
 DOC = "Caddy serves sites from a Caddyfile. The reverse_proxy directive forwards to an upstream."
@@ -147,3 +148,41 @@ def test_skill_draft_stages_into_a_root_with_no_decider_and_never_shadows_a_skil
                 [f"{base}/caddy"],
                 chat=scripted({**DRAFT, "name": "odd-owner-skill"}),
             )
+
+
+def test_from_page_takes_the_quoted_sources_then_paraphrased_at_most_three(tmp_path: Path):
+    from hai_research.cli import page_docs
+    from hai_research.wiki import Claim
+
+    def claim(text, url, grade, quote=None):
+        return Claim(text=text, source_url=url, grade=grade, quote=quote)
+
+    wiki = Wiki(tmp_path / "wiki")
+    wiki.save(Page(slug="mixed", title="m", links=["x"], claims=[
+        claim("a", "http://a.test/1", "quoted", "a"),
+        claim("b", "http://b.test/2", "paraphrased"),
+        claim("c", "http://c.test/3", "quoted", "c"),
+        claim("a2", "http://a.test/1", "quoted", "a2"),
+        claim("d", "http://d.test/4", "quoted", "d"),
+        claim("e", "http://e.test/5", "quoted", "e"),
+    ]))
+    wiki.save(Page(slug="soft", title="s", links=["x"], claims=[
+        claim("b", "http://b.test/2", "paraphrased"),
+    ]))
+
+    assert page_docs(wiki, "mixed") == ["http://a.test/1", "http://c.test/3", "http://d.test/4"]
+    assert page_docs(wiki, "soft") == ["http://b.test/2"]
+    # A path works as well as a slug.
+    assert page_docs(wiki, str(wiki.path("soft"))) == ["http://b.test/2"]
+    with pytest.raises(ValueError, match="no such page"):
+        page_docs(wiki, "missing")
+
+
+def test_skill_draft_escalates_to_reason_unless_told_none(tmp_path: Path):
+    from hai_research.cli import _build_parser, _draft_chat
+    from hai_research.synth import proxy_chat
+
+    args = _build_parser().parse_args(["skill-draft", "--root", "r", "--task", "t", "--doc", "u"])
+    assert args.escalate == "reason"
+    assert _draft_chat("reason").keywords["escalate"] == "reason"
+    assert _draft_chat("none") is proxy_chat

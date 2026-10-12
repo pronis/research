@@ -26,13 +26,14 @@ import os
 import sys
 import uuid
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 from .panel import panel
 from .review import ReviewDir
 from .synth import DEFAULT_MAX_SOURCES, MAX_SOURCES, ChatFn, proxy_chat, research
-from .wiki import Wiki
+from .wiki import PARAPHRASED, QUOTED, Wiki, parse
 
 # `hai-research/src/hai_research/cli.py` -> `hai-research`. Resolved from this
 # file rather than `Path.cwd()` because the gateway that spawns this CLI runs
@@ -51,6 +52,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WIKI = REPO_ROOT / "var" / "review" / "wiki"
 
 MAX_QUESTION_CHARS = 500
+#: Docs a skill draft reads from a page: each is one 4000-character prompt block.
+MAX_PAGE_DOCS = 3
+DRAFT_ESCALATE = "reason"
 
 #: One line per `ask` for the cockpit's run ledger (hai-surface `runs.py` names
 #: this path): `running` when it starts, then `done` or `failed` under the same
@@ -104,6 +108,8 @@ def cmd_ask(
     max_sources: int = DEFAULT_MAX_SOURCES,
     chat: ChatFn = proxy_chat,
     search_kwargs: dict[str, Any] | None = None,
+    critic: bool = False,
+    critic_chat: ChatFn | None = None,
 ) -> dict[str, Any]:
     """Run Stage 3 and commit the page it writes. ``chat``/``search_kwargs``
 
@@ -124,7 +130,7 @@ def cmd_ask(
     status, sources = "failed", 0
     try:
         result = _ask(wiki, question, max_sources=max_sources, chat=chat,
-                      search_kwargs=search_kwargs)
+                      search_kwargs=search_kwargs, critic=critic, critic_chat=critic_chat)
         status, sources = "done", len(result["sources"])
         return result
     finally:
@@ -139,6 +145,8 @@ def _ask(
     max_sources: int,
     chat: ChatFn,
     search_kwargs: dict[str, Any] | None,
+    critic: bool,
+    critic_chat: ChatFn | None,
 ) -> dict[str, Any]:
     question = question.strip()
     if not question:
@@ -146,7 +154,8 @@ def _ask(
     if len(question) > MAX_QUESTION_CHARS:
         raise ValueError(f"question is over {MAX_QUESTION_CHARS} characters")
     result = research(
-        question, wiki=wiki, max_sources=max_sources, chat=chat, search_kwargs=search_kwargs
+        question, wiki=wiki, max_sources=max_sources, chat=chat, search_kwargs=search_kwargs,
+        critic=critic, critic_chat=critic_chat,
     )
     slug = result.page.slug
     markdown = wiki.path(slug).read_text()
@@ -163,7 +172,11 @@ def _ask(
         "updated": result.page.updated,
         "panel": panel(result.page, confidence=result.confidence),
         "markdown": markdown,
-        "sources": [source.url for source in result.sources],
+        "sources": [
+            {"url": source.url, "authority": authority, "why": result.reasons.get(source.url, "")}
+            for source, authority in zip(result.sources, result.authority, strict=True)
+        ],
+        "critic_error": result.critic_error,
         "unverified": result.unverified,
     }
 
@@ -193,6 +206,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help=f"readable pages to build the report from, 1-{MAX_SOURCES}",
     )
 
+    ask.add_argument(
+        "--critic",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="a reasoning model ranks the search results for primary sources before any is read",
+    )
+
     draft = sub.add_parser(
         "skill-draft", help="learn-first: draft a skill from primary docs into staged/"
     )
@@ -201,10 +221,42 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     draft.add_argument("--task", required=True, help="what the skill is for")
     draft.add_argument(
-        "--doc", action="append", required=True, help="a primary doc URL; repeat for more"
+        "--doc", action="append", default=[], help="a primary doc URL; repeat for more"
+    )
+    draft.add_argument(
+        "--from-page",
+        help="a wiki page (slug or path): its quoted sources (else paraphrased), at most 3",
+    )
+    draft.add_argument(
+        "--escalate",
+        default=DRAFT_ESCALATE,
+        help="hai-context purpose that drafts the skill; 'none' keeps the local model",
     )
 
     return parser
+
+
+def page_docs(wiki: Wiki, ref: str) -> list[str]:
+    """The doc URLs a page's claims actually cite: quoted ones, else paraphrased."""
+    path = Path(ref)
+    if path.is_file():
+        page = parse(path.read_text(), path.stem)
+    elif ref in wiki.slugs():
+        page = wiki.load(ref)
+    else:
+        raise ValueError(f"no such page: {ref!r}")
+    for grade in (QUOTED, PARAPHRASED):
+        urls = [c.source_url for c in page.claims if c.grade == grade and c.source_url]
+        urls = list(dict.fromkeys(urls))
+        if urls:
+            return urls[:MAX_PAGE_DOCS]
+    return []
+
+
+def _draft_chat(escalate: str) -> ChatFn:
+    return proxy_chat if escalate == "none" else partial(
+        proxy_chat, escalate=escalate, escalate_reason="skill draft"
+    )
 
 
 def cmd_skill_draft(
@@ -231,7 +283,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         if args.command == "skill-draft":
-            print(json.dumps(cmd_skill_draft(args.root, args.task, args.doc)))
+            docs = list(args.doc)
+            if args.from_page:
+                docs += page_docs(Wiki(wiki_root), args.from_page)
+            if not docs:
+                raise ValueError("no docs: pass --doc, or --from-page with a cited page")
+            print(json.dumps(cmd_skill_draft(
+                args.root, args.task, docs, chat=_draft_chat(args.escalate))))
             return 0
         wiki = Wiki(wiki_root)
         if args.command == "list":
@@ -239,7 +297,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "show":
             result = cmd_show(wiki, args.slug)
         else:
-            result = cmd_ask(wiki, args.question, max_sources=args.max_sources)
+            result = cmd_ask(
+                wiki, args.question, max_sources=args.max_sources, critic=args.critic
+            )
     except Exception as exc:  # noqa: BLE001 - the contract: any failure is
         # {"error": ...} on stdout, never a traceback; the gateway on the
         # other end of the pipe only ever parses one JSON object.

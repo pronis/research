@@ -38,6 +38,7 @@ class ProxyHandler(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         type(self).last_body = body
+        type(self).last_headers = dict(self.headers)
         if self.headers.get("Authorization") != "Bearer local-secret":
             self.send_response(401)
             self.end_headers()
@@ -226,3 +227,19 @@ def test_a_box_with_no_token_store_still_reads_the_shared_file(tmp_path):
 
     assert token_path(tmp_path / "tokens", legacy) == legacy
     assert read_token(legacy) == "shared-local-token"
+
+
+def test_proxy_chat_asks_the_proxy_to_escalate_only_when_told_to(make_server):
+    with make_server(ProxyHandler) as base_url:
+        proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
+        assert "x-hai-escalate" not in {k.lower() for k in ProxyHandler.last_headers}
+        proxy_chat(
+            [{"role": "user", "content": "x"}],
+            base_url=base_url,
+            token="local-secret",
+            escalate="reason",
+            escalate_reason="research critic",
+        )
+        headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
+    assert headers["x-hai-escalate"] == "reason"
+    assert headers["x-hai-escalate-reason"] == "research critic"

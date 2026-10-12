@@ -71,6 +71,17 @@ def _ask(wiki: Wiki, base_url: str, question: str = QUESTION, **kw):
     )
 
 
+def _critic_ask(wiki: Wiki, base_url: str, critic_chat):
+    return cmd_ask(
+        wiki,
+        QUESTION,
+        chat=lambda messages: REPLY,
+        critic=True,
+        critic_chat=critic_chat,
+        search_kwargs={"search_fn": _scripted_search(base_url), "limiter": RateLimiter(0)},
+    )
+
+
 # --- list -----------------------------------------------------------------
 
 
@@ -97,9 +108,35 @@ def test_ask_writes_a_page_whose_panel_validates(make_server, tmp_path):
     assert result["slug"] == "why-did-ruff-win"
     assert result["title"] == QUESTION
     assert validate(result["panel"]) == []
-    assert result["sources"] == [f"{base_url}/ruff"]
+    assert [s["url"] for s in result["sources"]] == [f"{base_url}/ruff"]
     assert result["unverified"] == []
     assert result["markdown"] == wiki.path(result["slug"]).read_text()
+
+
+def test_ask_names_each_source_with_the_critics_authority_and_reason(make_server, tmp_path):
+    reply = json.dumps({"ranked": [{"n": 1, "why": "the project's own docs"}]})
+    with make_server(WebHandler) as base_url:
+        result = _critic_ask(Wiki(tmp_path / "wiki"), base_url, lambda messages: reply)
+
+    assert result["sources"] == [
+        {"url": f"{base_url}/ruff", "authority": 3, "why": "the project's own docs"}
+    ]
+    assert result["critic_error"] is None
+
+
+def test_ask_reports_a_failed_critic_and_still_answers(make_server, tmp_path):
+    with make_server(WebHandler) as base_url:
+        result = _critic_ask(Wiki(tmp_path / "wiki"), base_url, lambda messages: "nope")
+
+    assert [s["url"] for s in result["sources"]] == [f"{base_url}/ruff"]
+    assert result["critic_error"]
+
+
+def test_the_critic_is_on_by_default_and_no_critic_turns_it_off():
+    from hai_research.cli import _build_parser
+
+    assert _build_parser().parse_args(["ask", "q"]).critic is True
+    assert _build_parser().parse_args(["ask", "--no-critic", "q"]).critic is False
 
 
 def test_ask_commits_the_page_through_review_dir(make_server, tmp_path):

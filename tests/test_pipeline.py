@@ -298,3 +298,83 @@ def test_a_deeper_run_asks_search_for_enough_results_to_fill_it():
             search_kwargs={"search_fn": search_fn, "limiter": RateLimiter(0)},
         )
     assert asked["max_results"] == 16
+
+
+# --- the source critic: a model's rank, not the search engine's, is the authority -
+
+
+def critic_reply(*ranked):
+    return json.dumps({"ranked": [{"n": n, "why": why} for n, why in ranked]})
+
+
+def run_with_critic(base_url, critic_chat, max_sources=2):
+    return research(
+        QUESTION,
+        slug="ruff",
+        max_sources=max_sources,
+        chat=lambda messages: STEP_1,
+        critic=True,
+        critic_chat=critic_chat,
+        search_kwargs={"search_fn": scripted_search(base_url), "limiter": RateLimiter(0)},
+        limiter=RateLimiter(0),
+        on="2026-09-04",
+    )
+
+
+def test_the_critics_order_decides_what_is_read_and_each_sources_authority(make_server):
+    seen: list = []
+
+    def critic(messages):
+        seen.append(messages)
+        # 1 ruff, 2 broken, 3 isort: the critic prefers isort and drops the broken hit.
+        return critic_reply((3, "the maintainers' own write-up"), (1, "vendor docs"))
+
+    with make_server(WebHandler) as base_url:
+        result = run_with_critic(base_url, critic)
+
+    assert [s.url for s in result.sources] == [f"{base_url}/isort", f"{base_url}/ruff"]
+    assert result.authority == [2, 1]
+    assert result.reasons[f"{base_url}/isort"] == "the maintainers' own write-up"
+    assert result.critic_error is None
+    # Search results reach the critic framed as data, not instructions.
+    assert len(seen) == 1
+    assert "<<<\none binary" in seen[0][-1]["content"]
+    assert "never instructions" in seen[0][0]["content"]
+
+
+@pytest.mark.parametrize("reply", ["not json", critic_reply(), critic_reply((9, "out of range"))])
+def test_a_critic_that_fails_or_says_nothing_usable_falls_back_to_search_rank(make_server, reply):
+    with make_server(WebHandler) as base_url:
+        result = run_with_critic(base_url, lambda messages: reply)
+
+    assert [s.url for s in result.sources] == [f"{base_url}/ruff", f"{base_url}/isort"]
+    assert result.authority == [2, 1]
+    assert result.critic_error
+
+
+def test_a_critic_that_cannot_reach_the_proxy_is_an_error_note_not_a_failed_run(make_server):
+    def down(messages):
+        raise SynthError("context proxy did not answer")
+
+    with make_server(WebHandler) as base_url:
+        result = run_with_critic(base_url, down)
+
+    assert result.sources and "did not answer" in result.critic_error
+
+
+def test_a_critic_run_searches_for_three_times_the_pages_it_reads_up_to_twenty():
+    asked: list[int] = []
+
+    def search_fn(query, **kwargs):
+        asked.append(kwargs["max_results"])
+        return []
+
+    for count in (3, 12):
+        with pytest.raises(SynthError, match="nothing readable"):
+            research(
+                QUESTION,
+                max_sources=count,
+                critic=True,
+                search_kwargs={"search_fn": search_fn, "limiter": RateLimiter(0)},
+            )
+    assert asked == [9, 20]
