@@ -214,7 +214,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     draft = sub.add_parser(
-        "skill-draft", parents=[wiki_parent], help="learn-first: draft a skill from primary docs into staged/"
+        "skill-draft",
+        parents=[wiki_parent],
+        help="learn-first: draft a skill from primary docs into staged/",
     )
     draft.add_argument(
         "--root", type=Path, required=True, help="the skill root whose staged/ gets the draft"
