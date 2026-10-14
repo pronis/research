@@ -16,6 +16,12 @@ Callers do their own work: a wiki page is a *proposal* in a review directory
 until the owner promotes it, and a drafted skill is staged behind an approval,
 present but inert.
 
+The lane runs on **divide and conquer**: plain code searches, reads, chunks and
+keeps the books, and the local model sees one piece per call (`synth.py` folds
+one source at a time into the page so far). A deeper run is longer, never a
+larger call. hai-os's prospecting jobs reuse the pattern, and this lane's
+`ddgs` and `trafilatura` through a subprocess (`hai-os/docs/research.md`).
+
 ## Contract
 
 - Spec: Spec 5 (LLM-Wiki, learn-before-do). The pattern is Karpathy's LLM Wiki
