@@ -102,4 +102,7 @@ def test_inferred_claims_never_feed_wiki_generation(store):
     guarded = retrieve(store, "JIT compiler", top_k=10, for_wiki_generation=True)
     assert guarded and all(r.metadata["grade"] != INFERRED for r in guarded)
     # A query only the inferred claim answers returns nothing rather than the inferred row.
-    assert retrieve(store, "default in 3.15", for_wiki_generation=True) == []
+    # The store ORs the terms, so the query carries only words no other row holds.
+    only_inferred = retrieve(store, "default 15", top_k=10)
+    assert only_inferred and all(r.metadata["grade"] == INFERRED for r in only_inferred)
+    assert retrieve(store, "default 15", for_wiki_generation=True) == []
