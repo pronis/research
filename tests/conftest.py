@@ -34,3 +34,11 @@ def research_runs_elsewhere(tmp_path, monkeypatch):
     from hai_research import cli
 
     monkeypatch.setattr(cli, "RUNS", tmp_path / "research-runs.jsonl")
+
+
+@pytest.fixture(autouse=True)
+def fetch_may_reach_the_fake_server(monkeypatch):
+    """The fake server is on loopback, which `fetch_page` refuses by default."""
+    from hai_research import fetch
+
+    monkeypatch.setattr(fetch, "ALLOW_LOOPBACK", True)

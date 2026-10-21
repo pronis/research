@@ -64,3 +64,63 @@ def test_fetch_page_rate_limits_same_host(make_server):
         fetch_page(f"{base_url}/two", limiter=limiter)
         elapsed = time.monotonic() - start
     assert elapsed >= 0.25
+
+
+@pytest.mark.parametrize("url", ["file:///etc/hostname", "ftp://example.org/x"])
+def test_fetch_page_refuses_a_scheme_other_than_http(url):
+    with pytest.raises(FetchError, match="http or https"):
+        fetch_page(url, limiter=RateLimiter(0))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1:9/x",
+        "http://169.254.169.254/latest/meta-data",
+        "http://10.0.0.5/x",
+        "http://192.168.1.1/x",
+        "http://[::1]/x",
+    ],
+)
+def test_fetch_page_refuses_loopback_link_local_and_private_hosts(url, monkeypatch):
+    monkeypatch.setattr("hai_research.fetch.ALLOW_LOOPBACK", False)
+    with pytest.raises(FetchError, match="non-public"):
+        fetch_page(url, limiter=RateLimiter(0))
+
+
+class RedirectToMetadata(BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        self.send_response(302)
+        self.send_header("Location", "http://169.254.169.254/latest/meta-data")
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def test_fetch_page_rechecks_every_redirect_hop(make_server):
+    with make_server(RedirectToMetadata) as base_url, pytest.raises(FetchError, match="non-public"):
+        fetch_page(f"{base_url}/go", limiter=RateLimiter(0))
+
+
+class BigHandler(BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802
+        self.send_response(200)
+        self.end_headers()
+        try:
+            self.wfile.write(b"x" * 3_000_000)
+        except OSError:
+            pass  # the reader stopped at its cap
+
+    def log_message(self, *args):
+        pass
+
+
+def test_fetch_page_reads_at_most_two_million_bytes(make_server, monkeypatch):
+    import trafilatura
+
+    seen = []
+    monkeypatch.setattr(trafilatura, "extract", lambda html: seen.append(len(html)) or "text")
+    with make_server(BigHandler) as base_url:
+        fetch_page(f"{base_url}/big", limiter=RateLimiter(0))
+    assert seen == [2_000_000]

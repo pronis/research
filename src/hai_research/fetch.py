@@ -6,7 +6,10 @@ requests to the same host — and every page is stamped EXTERNAL at entry.
 
 from __future__ import annotations
 
+import ipaddress
+import socket
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -18,6 +21,9 @@ from .taint import TAINT
 
 DEFAULT_TIMEOUT = 10.0
 DEFAULT_MIN_INTERVAL = 2.0
+MAX_BYTES = 2_000_000
+# Off in production; the tests turn it on because their fake server is on loopback.
+ALLOW_LOOPBACK = False
 USER_AGENT = "hai-research/0.1 (+local research stack; polite fetch)"
 
 _default_limiter = RateLimiter(DEFAULT_MIN_INTERVAL)
@@ -25,6 +31,35 @@ _default_limiter = RateLimiter(DEFAULT_MIN_INTERVAL)
 
 class FetchError(Exception):
     """The page could not be fetched or read."""
+
+
+def _check_public(url: str) -> None:
+    """Refuse a non-http(s) scheme or a host that resolves to a non-public address.
+
+    shortcut: the name is resolved here and again by urlopen, so a DNS answer that
+    changes between the two gets through; upgrade by connecting to the checked address.
+    """
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise FetchError(f"refusing {parts.netloc or parts.scheme}: only http or https are read")
+    try:
+        infos = socket.getaddrinfo(parts.hostname, parts.port)
+    except OSError as exc:
+        raise FetchError(f"could not resolve {parts.netloc}: {exc}") from exc
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0].split("%")[0])
+        if ALLOW_LOOPBACK and ip.is_loopback:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            raise FetchError(
+                f"refusing to fetch {parts.netloc}: it resolves to a non-public address"
+            )
+
+
+class _PublicRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _check_public(urllib.parse.urljoin(req.full_url, newurl))
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 @dataclass(frozen=True)
@@ -47,12 +82,14 @@ def fetch_page(
         raise FetchError(
             f"refusing to fetch {urlparse(url).netloc}: the URL carries {', '.join(leaks)}"
         )
+    _check_public(url)
     limiter = limiter if limiter is not None else _default_limiter
     limiter.wait(urlparse(url).netloc)
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            html = response.read()
+        opener = urllib.request.build_opener(_PublicRedirects)
+        with opener.open(request, timeout=timeout) as response:
+            html = response.read(MAX_BYTES)
     except (urllib.error.URLError, OSError) as exc:
         raise FetchError(f"could not fetch {url}: {exc}") from exc
     # Imported here, not at the top: it costs a second to import, and every
