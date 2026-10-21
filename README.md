@@ -32,13 +32,7 @@ are mandatory (`save` refuses a page without them). `Wiki.lint` is the cheap
 pass only: orphans, dead links, missing links, age-expiry to `stale`,
 oversize pages; re-verification is a separate owner-triggered pass, stubbed
 as `plan_reverification` (a cost estimate — fetches, seconds, tokens) and a
-`reverify` that refuses to run unbudgeted. `src/hai_research/kb.py` indexes
-pages into OpenJarvis's `KnowledgeStore` (path dependency on the EvolveJarvis
-worktree) with provenance `research:<topic>`, a `tier` field (`source` above
-`wiki`) enforced in `retrieve`'s ranking so a page never outranks its own
-evidence, `inferred` rows cut from any retrieval with `for_wiki_generation`,
-superseded claims dropped from the index, and dedup by searching before
-writing. Tests run on synthetic pages and an in-memory store.
+`reverify` that refuses to run unbudgeted.
 
 **Stage 3 — the operator end to end, and the presentation sink (built)**:
 `src/hai_research/synth.py` runs the whole loop — a question in, searches, reads
@@ -175,32 +169,6 @@ lists and default to `[]` when absent, a malformed one rejects named; the
 frontmatter gate passes a skill using all three P2 fields, rejects an unknown
 field and an oversize list, each named.
 
-**Code Mode (built)**: `src/hai_research/codemode.py` is the crystallize rule
-at runtime — the dsh mechanism taken for local models. A slow local model pays
-a full prompt-decode cycle per tool call, so instead of N tool-JSON
-round-trips it writes **one** short Python program plus the allow-list of tool
-APIs that program may call, and gets the answer back once. The architecture is
-a **broker**, not a reuse of OpenJarvis's `sandbox/` — that sandbox has no
-tool-callback channel, so "the tools still route through dispatch" would have
-nowhere to route. The program runs in a subprocess
-(`src/hai_research/_codemode_child.py`) holding no tool objects, no network
-and no filesystem outside its working directory, enforced by an audit hook
-(PEP 578) installed before the first line runs: sockets, child processes and
-paths outside the workdir are refused at the interpreter, not by asking the
-program not to. Its one opening is an RPC channel of JSON lines back to the
-broker, and every line is routed through the agent's real `ToolExecutor` — so
-capabilities, taint and the approval gate apply to each inner call exactly as
-they would to a call the model made itself. The allow-list is re-checked in
-the broker, never trusted from the child, and a `permitted` set bounds what a
-program may ask for at all. The tool registers into OpenJarvis's `ToolRegistry`
-from our code (`register()`, zero upstream edits) with
-`requires_confirmation=True`: whatever the program does, running one is
-arbitrary code execution. Tests drive fake tools and a real `ToolExecutor`:
-one program replaces two round-trips, a capability denial and the EXTERNAL
-taint gate both reach inside a running program, and a program that writes a
-file or opens a socket **directly** — the real bypass class, not tool-API
-smuggling — fails with the fake web server seeing nothing.
-
 **The seed library (built)**: `seed/` is what the system starts from — Spec 5's
 "seeded, never cold", on disk. `seed/install.sh` is the only thing that writes
 outside the repo, and it is the owner's run, not a task's: `--dry-run` prints
@@ -245,21 +213,7 @@ install into a temp root loads as a `Library` with the shelf ignored, and every
 one of the 28 `SKILL.md` files parses with OpenJarvis's parser and passes both of
 R5's vetter gates — one parametrized case per skill, so a failure names it.
 
-**Blueprint slot 5, Knowledge — vault wiring (built)**: `src/hai_research/vault.py`
-indexes an Obsidian vault into `KnowledgeStore` through OpenJarvis's own
-`ObsidianConnector` — no parser of our own. `Data Mining/` (Spec 4's texting
-corpus) is excluded outright (`DEFAULT_EXCLUDE`); `publish:` frontmatter rides
-into row metadata unread — it gates the loci site build, never what reaches
-the AI's index, so the connector never becomes a second, silent publish
-switch. Every row carries provenance `vault:<folder>` (the vault-relative top
-directory, or `vault:` at the root), the same pattern `kb.py` uses for
-`research:<topic>`. `EXAMPLE_CONFIG` is the config example: vault path plus
-the exclude list. Tests build and tear down a synthetic vault under `tmp_path`
-— a `Data Mining/` note, a `publish: true` note, a `publish: false` note, a
-root note — and assert the excluded note never reaches the store, both
-publish states index identically, and each row's provenance names its folder.
-
-The Blueprint's open Gap on this slot ("transport of the REST plugin's `/mcp/`
+**Blueprint slot 5, Knowledge — the Obsidian MCP transport.** The Blueprint's open Gap on this slot ("transport of the REST plugin's `/mcp/`
 … versus OpenJarvis's bare MCP transport — verify") is closed:
 `tests/test_obsidian_mcp_contract.py` is a contract test against a FAKE server
 this repo authors to the plugin's documented shape (WebSearch, 2026-09-04, no
@@ -273,12 +227,6 @@ tools needs no bridge and no new transport code, only pointing it at
 `http://127.0.0.1:27123/mcp/` with the plugin's own API key. The test drives a
 full `initialize()` + `list_tools()` handshake in both response encodings and
 confirms a missing bearer token is rejected, never silently passed.
-
-The real vault is never indexed by a task (hai-os RULES.md); that first run is
-the owner's, by hand, against `~/Documents/vault` with `EXAMPLE_CONFIG`'s
-exclude list, once he has pointed `ObsidianConnector` at the real path and
-confirmed the Local REST API plugin's token in his own environment — nothing
-here does it for him.
 
 **The scientist — one command over S0-S5 (built)**: `scripts/scientist.py`
 (installed as `hai-scientist`) is the owner's surface for the whole arc. It scans
