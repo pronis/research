@@ -211,7 +211,9 @@ def test_a_repeat_question_does_not_readd_a_claim_that_only_differs_by_case_or_s
     with make_server(WebHandler) as base_url:
         run(base_url, wiki)
         second = run(base_url, wiki, chat=lambda messages: reply_again)
-    assert second.page.claims == []
+    # The restated claim is a duplicate, and the first run's claims stay on the page.
+    assert [c.text for c in second.page.claims] == [RUFF_CLAIM, ISORT_CLAIM]
+    assert [c.text for c in wiki.load("ruff").claims] == [RUFF_CLAIM, ISORT_CLAIM]
 
 
 def test_each_step_sees_the_report_so_far_and_only_its_own_source(make_server, tmp_path):

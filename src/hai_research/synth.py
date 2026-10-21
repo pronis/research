@@ -540,13 +540,21 @@ def research(
         raise SynthError(f"no claim in the synthesis was tied to a fetched source{detail}")
     proposed = clean_links(proposed_links, pages=pages, own=slug, about=f"{question} {digest}")
     page_links = list(links) or proposed or [HUB_LINK]
-    page = Page(
-        slug=slug,
-        title=title or question.strip(),
-        topics=list(topics),
-        links=page_links,
-        digest=digest,
-    )
+    if wiki is not None and wiki.path(slug).exists():
+        # A re-asked question extends its page: ingest skips claims already seen,
+        # so a fresh page would be saved over the old one with none.
+        page = wiki.load(slug)
+        page.digest = digest or page.digest
+        page.topics += [t for t in topics if t not in page.topics]
+        page.links += [link for link in page_links if link not in page.links]
+    else:
+        page = Page(
+            slug=slug,
+            title=title or question.strip(),
+            topics=list(topics),
+            links=page_links,
+            digest=digest,
+        )
     page.questions += [
         f"{UNVERIFIED}: {text} — no fetched source supports this; verify or drop it."
         for text in unverified
