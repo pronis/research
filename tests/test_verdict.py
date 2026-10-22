@@ -10,12 +10,10 @@ import pytest
 from hai_research.skills import Library
 from hai_research.verdict import (
     Decision,
-    RunMonitor,
     Task,
     Verdict,
     audit_line,
     decide,
-    reopen,
 )
 from tests.test_skills import seeded  # noqa: F401
 
@@ -90,43 +88,3 @@ def test_observables_are_the_audit_row(library: Library):
         "wiki_rows=0",
         "docs_supplied=False",
     ]
-
-
-def test_monitor_fires_on_consecutive_failures():
-    m = RunMonitor(max_consecutive_failures=2)
-    assert m.observe("shell_exec", {"cmd": "a"}, ok=False) is None
-    assert m.observe("shell_exec", {"cmd": "b"}, ok=True) is None  # a success resets the run
-    assert m.observe("shell_exec", {"cmd": "c"}, ok=False) is None
-    t = m.observe("shell_exec", {"cmd": "d"}, ok=False)
-    assert t is not None and t.kind == "consecutive_failures"
-
-
-def test_monitor_fires_on_repeated_identical_call():
-    m = RunMonitor()
-    assert m.observe("file_read", {"path": "x"}, ok=True) is None
-    t = m.observe("file_read", {"path": "x"}, ok=True)
-    assert t is not None and t.kind == "repeated_call"
-    assert m.observe("file_read", {"path": "y"}, ok=True) is None
-
-
-def test_monitor_fires_when_the_step_budget_is_exceeded():
-    m = RunMonitor(step_budget=2)
-    assert m.observe("a", {}, ok=True) is None
-    assert m.observe("b", {}, ok=True) is None
-    t = m.observe("c", {}, ok=True)
-    assert t is not None and t.kind == "step_budget"
-
-
-def test_reopen_excludes_the_failing_skill_and_records_the_trigger(library: Library):
-    task = Task("t9", "commit this work in git", docs=("http://docs.test/git",))
-    first = decide(task, library, allowed_tools=TOOLS)
-    assert first.verdict is Verdict.CAN
-    m = RunMonitor(max_consecutive_failures=1)
-    trigger = m.observe("git_tool", {"op": "commit"}, ok=False)
-    second: Decision = reopen(first, trigger, library, allowed_tools=TOOLS)
-    assert second.verdict is Verdict.LEARN_FIRST
-    assert second.skill is None
-    assert second.observables[0] == "reopened: consecutive_failures 1 on git_tool"
-    # Same trigger, no docs and no wiki row: nowhere left to go but up.
-    bare = decide(Task("t10", "commit this work in git"), library, allowed_tools=TOOLS)
-    assert reopen(bare, trigger, library, allowed_tools=TOOLS).verdict is Verdict.ESCALATE

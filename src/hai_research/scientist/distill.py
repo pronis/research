@@ -19,9 +19,9 @@ research-stack pass reaches it: through `synth.proxy_chat`, the mockable seam
 behind the context proxy (`:18701`), never directly — tests inject a fake
 `ChatFn` and never touch a socket.
 
-Where this triple is written back is `dispatch.assemble`'s ``owner_intent``
-parameter: folded into the same ``name: "task"`` message the skill and task
-text already share, so hai-context's policy (`pinned`, 10% budget, never
+The reader of this record is hai-os `background/dispatch.py`: it folds the
+rendered triple (``render_for_task``) into the same ``name: "task"`` message
+the skill and task text already share, so hai-context's policy (`pinned`, 10% budget, never
 evicted) picks it up for free. Nothing here decides *when* that write-back
 happens — no first-boot trigger, no hook into `scientist/__main__.py`'s
 automatic phase list. This module is invoked on its own (``hai-distill``,
@@ -125,7 +125,7 @@ def distill(brief: IntentBrief, *, chat: ChatFn = proxy_chat) -> Triple:
 
 
 def render_for_task(triple: Triple) -> str:
-    """The triple as it lands in ``dispatch.assemble``'s pinned task message."""
+    """The triple as hai-os `background/dispatch.py` folds it into the pinned task message."""
     return f"{triple.name}: {triple.description}\n\n{triple.body}"
 
 

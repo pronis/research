@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the seed library into the skill root the dispatcher loads.
+# Install the seed library into the skill root the verdict reads.
 #
 # self-check: install.sh --dry-run lists every file, and writes none; the real
 # run's list is the same one, and `Library.load(dest)` then loads without error.

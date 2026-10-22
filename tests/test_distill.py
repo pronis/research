@@ -1,14 +1,11 @@
-"""Stage B: distillation over a mocked model seam, then routed through dispatch."""
+"""Stage B: distillation over a mocked model seam, rendered for the dispatcher's task message."""
 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
-from openjarvis.intelligence.model_catalog import register_builtin_models
 
-from hai_research.dispatch import assemble
 from hai_research.scientist import interview as iv
 from hai_research.scientist.distill import (
     DistillError,
@@ -18,11 +15,6 @@ from hai_research.scientist.distill import (
     parse_triple,
     render_for_task,
 )
-from hai_research.skills import Library
-from hai_research.verdict import Task, decide
-from tests.test_skills import seeded  # noqa: F401
-
-TOOLS = frozenset({"git_tool", "file_read"})
 
 GOOD_REPLY = json.dumps(
     {
@@ -31,11 +23,6 @@ GOOD_REPLY = json.dumps(
         "body": "Check the interview's not_do answer before any force-push or rebase.",
     }
 )
-
-
-@pytest.fixture
-def library(seeded: Path) -> Library:  # noqa: F811
-    return Library.load(seeded)
 
 
 def scripted_brief() -> iv.IntentBrief:
@@ -113,21 +100,10 @@ def test_distill_calls_the_mocked_seam_and_returns_the_triple():
     assert seen and "never force-push" in seen[0][1]["content"]
 
 
-def test_distilled_triple_lands_as_a_pinned_task_message(library: Library):
-    """The whole write-back seam: interview -> Stage B -> dispatch.assemble.
+def test_distilled_triple_renders_as_the_owner_intent_text():
+    """No network: `chat` is a plain scripted callable, never `synth.proxy_chat`."""
+    triple = distill(scripted_brief(), chat=lambda _messages: GOOD_REPLY)
 
-    No network: `chat` is a plain scripted callable, never `synth.proxy_chat`.
-    """
-    register_builtin_models()
-    brief = scripted_brief()
-    triple = distill(brief, chat=lambda _messages: GOOD_REPLY)
-
-    decision = decide(Task("t1", "commit this work in git"), library, allowed_tools=TOOLS)
-    launch = assemble(decision, library, owner_intent=render_for_task(triple))
-
-    identity, task = launch.messages
-    assert task["role"] == "user" and task["name"] == "task"
-    assert "# Owner intent" in task["content"]
-    assert triple.name in task["content"]
-    assert triple.description in task["content"]
-    assert triple.body in task["content"]
+    text = render_for_task(triple)
+    assert text == f"{triple.name}: {triple.description}\n\n{triple.body}"
+    assert text.startswith("guard-not-do: ")

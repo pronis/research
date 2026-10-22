@@ -5,7 +5,7 @@
 Spec 5: knowing things, and learning before doing. The local research stack
 (ddgs search, trafilatura reading, no API keys), the LLM-Wiki knowledge engine,
 the operator that writes cited wiki pages, the
-learn-before-do dispatcher, the skill library and its vetter, and the scientist
+learn-before-do verdict, the skill library and its vetter, and the scientist
 lane that reads what is actually installed on this machine.
 
 It owns **the capability verdict** — `can` / `learn-first` / `escalate` — for the
@@ -31,8 +31,9 @@ larger call. hai-os's prospecting jobs reuse the pattern, and this lane's
 
 ## How it enters OpenJarvis
 
-Fresh agents are launched through the gateway's `/v1/managed-agents`, one per
-task, with exactly one matched skill in context.
+`hai-research verdict --json` answers the capability verdict to hai-os's
+dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh
+agent through `run_tier`; this repo launches no agent.
 
 `[plugins] modules = ["hai_research.plugin"]` → `ToolRegistry` key `research`,
 so any turn (avatar, cockpit, voice) can start a run by calling a tool.
@@ -45,7 +46,7 @@ so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 | web | out | the query and the URL are the only requests this repo opens that `hai-context` never sees. `fence.py` redacts the query and refuses a URL carrying a secret, using a copy of `hai_context.egress.PATTERNS` — that file stays the source of truth, and `tests/test_fence.py` fails when the copies drift. No spend cap and no ledger row on these two: hai-context has no write endpoint for either. |
 | model | out | `:18701` only. Never a model endpoint directly, so the egress fence and the ledger see every call. |
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |
-| managed agents | out | the gateway's `/v1/managed-agents`; the `Dispatcher` keeps nothing between tasks. |
+| verdict | in | `hai-research verdict`: the dispatcher in hai-os asks it, the audit row lands in `var/review/verdicts.jsonl`. |
 | skill staging | out | `vetter.py`'s two gates before staging; a staged skill is inert until approved. |
 | engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then hai-surface's `research.run` on `:18700`, carrying the model's own choice of `sources` (1-12, default 3), which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
 | review directory | out | `review.py` — one git repository, every background pass a commit. |
@@ -64,7 +65,7 @@ so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 | `src/hai_research/learn.py` | Stage 3's learn-first: read the primary docs, draft a skill, stage it |
 | `src/hai_research/vetter.py` | the two gates every drafted or imported skill passes |
 | `src/hai_research/skills.py` | the skill library — seeded, never cold, one decider file on top |
-| `src/hai_research/dispatch.py` | Stage 4: one fresh managed agent per task, exactly one skill in context |
+| `src/hai_research/verdict.py` | Stage 4: the mechanical capability verdict (`can` / `learn-first` / `escalate`) |
 | `src/hai_research/hai_changes.py` | `hai-changes since <ref\|date>` — what background passes did while the owner was away |
 | `src/hai_research/scientist/` | S0–S7: inventory, gaps, interview, plan, populate, adoption, bench — one arc with a person present |
 | `seed/` | the seeded library: `catalog`, `manuals`, `shelf`, `skills`, and `DECIDER.md` |

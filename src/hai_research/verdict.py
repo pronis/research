@@ -7,9 +7,8 @@ the task. Reachability itself is a network call, so it belongs to ``learn``'s
 fetch attempt, not to this cheap check.
 A model's confidence rides along as an annotation and is never read by a
 branch (Spec 5: measured self-assessment is the weakest capability in the
-stack). The same rule holds mid-run: ``RunMonitor`` re-opens the verdict on
-N consecutive tool failures, a repeated identical call, or a step budget
-exceeded — counted, not judged.
+stack). Reopening after a failed run is a second ``decide`` with the failed
+skill in ``exclude``.
 """
 
 from __future__ import annotations
@@ -116,57 +115,4 @@ def audit_line(decision: Decision) -> str:
             "annotations": decision.annotations,
         },
         sort_keys=True,
-    )
-
-
-# --- in-run: counted triggers re-open the verdict ------------------------------
-
-
-@dataclass(frozen=True)
-class Trigger:
-    kind: str
-    detail: str
-
-
-@dataclass
-class RunMonitor:
-    max_consecutive_failures: int = 3
-    step_budget: int = 25
-    _failures: int = 0
-    _steps: int = 0
-    _last_call: tuple[str, str] | None = None
-
-    def observe(self, tool: str, arguments: dict, *, ok: bool) -> Trigger | None:
-        """Called once per tool call. Returns the trigger that fired, if any."""
-        self._steps += 1
-        call = (tool, json.dumps(arguments, sort_keys=True))
-        repeated = call == self._last_call
-        self._last_call = call
-        self._failures = 0 if ok else self._failures + 1
-        if self._steps > self.step_budget:
-            return Trigger("step_budget", f"{self._steps} > {self.step_budget}")
-        if self._failures >= self.max_consecutive_failures:
-            return Trigger("consecutive_failures", f"{self._failures} on {tool}")
-        if repeated:
-            return Trigger("repeated_call", f"{tool} {call[1]}")
-        return None
-
-
-def reopen(
-    decision: Decision,
-    trigger: Trigger,
-    library: Library,
-    *,
-    allowed_tools: frozenset[str],
-    coverage: CoverageFn | None = None,
-) -> Decision:
-    """The running skill is now known not to carry the task: decide again without it."""
-    exclude = frozenset({decision.skill} if decision.skill else ())
-    return decide(
-        decision.task,
-        library,
-        allowed_tools=allowed_tools,
-        coverage=coverage,
-        exclude=exclude,
-        observables=[f"reopened: {trigger.kind} {trigger.detail}"],
     )

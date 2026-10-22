@@ -3,7 +3,7 @@
 Skills are agentskills.io packages (``<root>/<name>/SKILL.md`` plus optional
 ``scripts/``), read by OpenJarvis's own loader so the manifest here is exactly
 the one the engine sees. A library refuses to load without at least one active
-skill and the decider file — the dispatcher routes over the owner's curated set,
+skill and the decider file — the verdict routes over the owner's curated set,
 not over an empty directory (Spec 5 "Seeded, never cold"). ``staged/`` holds
 skills drafted by learn-first: present on disk, validated, and invisible to
 matching until the owner approves them (never auto-enabled).
@@ -36,7 +36,7 @@ MATCH_THRESHOLD = 0.25
 # agentskills.io base (SPEC_FIELDS) and OpenJarvis's own FIELD_MAPPING. The
 # upstream parser is tolerant of these (stashed under
 # metadata.openjarvis.original_frontmatter, warning only) — `model:` is
-# already in FIELD_MAPPING and reaches dispatch's Router binding unchanged.
+# already in FIELD_MAPPING and reaches the verdict's `model` binding unchanged.
 # `triggers:` (senses-bus event patterns) and `allowed_tools:` (mercury's
 # per-turn tool elevation, distinct from the skill-wide `allowed-tools:`) are
 # new here: recognized by name and shape, matched only — no lane in this repo

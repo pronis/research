@@ -233,7 +233,65 @@ def _build_parser() -> argparse.ArgumentParser:
         help="hai-context purpose that drafts the skill; 'none' keeps the local model",
     )
 
+    verdict = sub.add_parser(
+        "verdict",
+        parents=[wiki_parent],
+        help="can / learn-first / escalate for a task, from observables only",
+    )
+    verdict.add_argument("--task", required=True, help="the task text")
+    verdict.add_argument("--needs-tool", action="append", default=[], help="repeat for more")
+    verdict.add_argument("--doc", action="append", default=[], help="a primary doc URL")
+    verdict.add_argument("--allowed-tool", action="append", default=[], help="repeat for more")
+    verdict.add_argument(
+        "--exclude", action="append", default=[], help="a skill that failed this task"
+    )
+    verdict.add_argument("--json", action="store_true", help="accepted; output is always JSON")
+    verdict.add_argument("--skills", type=Path, default=None, help="skill root (default: plugin's)")
+    verdict.add_argument("--audit", type=Path, default=None, help="audit file (default: plugin's)")
+
     return parser
+
+
+def cmd_verdict(args: argparse.Namespace, wiki_root: Path) -> dict[str, Any]:
+    """`plugin.capability` plus the matched skill's file, so a dispatcher need not reload it."""
+    # Imported here: plugin pulls openjarvis in, which `list` must not pay for.
+    from .plugin import DEFAULT_AUDIT, DEFAULT_SKILLS, capability, record
+    from .skills import Library
+
+    skills = args.skills if args.skills is not None else DEFAULT_SKILLS
+    decision = capability(
+        args.task,
+        skills_root=skills,
+        wiki_root=wiki_root,
+        allowed_tools=frozenset(args.allowed_tool),
+        needs_tools=frozenset(args.needs_tool),
+        docs=tuple(args.doc),
+        exclude=frozenset(args.exclude),
+    )
+    if decision is None:
+        raise ValueError(f"no skill library at {skills}")
+    record(decision, path=args.audit if args.audit is not None else DEFAULT_AUDIT)
+    out: dict[str, Any] = {
+        "verdict": decision.verdict.value,
+        "skill": decision.skill,
+        "score": decision.score,
+        "covered": decision.covered,
+        "tools_missing": sorted(decision.tools_missing),
+        "docs_supplied": decision.docs_supplied,
+        "observables": decision.observables,
+        "annotations": decision.annotations,
+    }
+    if decision.skill:
+        library = Library.load(skills)
+        manifest = library.active[decision.skill]
+        out |= {
+            "path": str(library.root / decision.skill / "SKILL.md"),
+            "body": manifest.markdown_content,
+            "required_capabilities": list(manifest.required_capabilities),
+            "model": manifest.model or "",
+            "tier": manifest.tier or "",
+        }
+    return out
 
 
 def page_docs(wiki: Wiki, ref: str) -> list[str]:
@@ -290,6 +348,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("no docs: pass --doc, or --from-page with a cited page")
             print(json.dumps(cmd_skill_draft(
                 args.root, args.task, docs, chat=_draft_chat(args.escalate))))
+            return 0
+        if args.command == "verdict":
+            print(json.dumps(cmd_verdict(args, wiki_root)))
             return 0
         wiki = Wiki(wiki_root)
         if args.command == "list":

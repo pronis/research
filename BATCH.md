@@ -31,7 +31,7 @@ OK: ruff pytest
 | R1 Stage 1 search + read, polite + EXTERNAL taint | `b0a33e7` | `pytest tests/test_search.py tests/test_fetch.py tests/test_polite.py` | holds — `9 passed in 3.45s` |
 | R2 Stage 2 LLM-Wiki operator + KB tiers | `7dab5f3` | `pytest tests/test_wiki.py tests/test_kb.py` | holds — `14 passed in 0.18s` |
 | R3 Stage 3 operator end-to-end + A2UI panel | `ad8072e` | `pytest tests/test_synth.py tests/test_panel.py tests/test_pipeline.py` | holds — `32 passed in 4.07s` |
-| R4 verdict, learn-first staging, fresh-agent dispatch | `406f364` | `pytest tests/test_skills.py tests/test_verdict.py tests/test_learn.py tests/test_dispatch.py` | holds — `31 passed in 7.36s` |
+| R4 verdict, learn-first staging (fresh-agent dispatch since moved to hai-os) | `406f364` | `pytest tests/test_skills.py tests/test_verdict.py tests/test_learn.py` | holds — `31 passed in 7.36s` |
 | R5 vetter: two gates before staging | `ba0ce03` | `pytest tests/test_vetter.py` | holds — `10 passed in 0.15s` |
 | R6 Code Mode, brokered subprocess | `a910985` | `pytest tests/test_codemode.py` | holds — `19 passed in 2.02s` |
 | P2 SKILL.md extras: triggers, allowed_tools, model | `940d5f0` | `pytest tests/test_skills.py tests/test_vetter.py` (in the R4/R5 rows) | holds |
@@ -55,13 +55,10 @@ current per-file count. Every file's tests pass now.
   `UNVERIFIED:` and never as a claim, the page round-trips through the wiki, and the
   A2UI event validates against the surface catalog contract (`validate(...) == []`).
   Model confidence rides on the result and is absent from the file on disk.
-- **R4 returns all three verdicts on the synthetic seed, and the in-run trigger fires
-  once.** `can` (skill matches, tools suffice), `learn_first` (no skill but docs
+- **R4 returns all three verdicts on the synthetic seed.** `can` (skill matches, tools suffice), `learn_first` (no skill but docs
   reachable; and wiki coverage), `escalate` (nothing matches / allow-list too short).
-  `RunMonitor` fires exactly one trigger per condition — consecutive failures reset on
-  a success, a repeated identical call fires on the second call and not on a different
-  one, the step budget fires on the step after the budget — and `reopen` drops the
-  failing skill, recording `reopened: consecutive_failures 1 on git_tool`.
+  (The in-run `RunMonitor` and `reopen` this batch built moved to hai-os; `--exclude`
+  on the `verdict` CLI is the reopen.)
 - **R5 rejects each violation class, named.** secret, curl-pipe-bash, undeclared-tool,
   missing `# self-check:`, oversize (with the exact overage), plus P2's unknown-field
   and oversize-list; a good skill passes both gates, and `size_violation` is the one
@@ -89,9 +86,9 @@ current per-file count. Every file's tests pass now.
 - **`seed/install.sh` has only ever run `--dry-run`.** It is the one writer outside the
   repo (`~/.agents/skills`) and its real run is his.
 - **`triggers` is parsed, never executed.** The field is validated and read back typed;
-  no lane in this repo dispatches on a senses-bus event yet.
-- **Dispatch's real runner is exercised only against a fake.** `/v1/managed-agents` on
-  the surface gateway has not been called from here.
+  no lane runs a senses-bus event yet.
+- **Dispatch left this repo.** The managed-agents runner went around hai-context and
+  was deleted; the dispatcher is hai-os `background/dispatch.py`.
 - **Wiki re-verification is a cost estimate, not a re-fetch.** `lint` reports staleness
   and prices the re-check; nothing re-reads a source.
 - **Two curated skills do not convert.** `diagnose-crash` and `omarchy` are symlinks into

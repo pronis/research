@@ -60,7 +60,7 @@ PRINCIPAL = "research"
 #: hai-surface's gateway (Spec 1), the only process that both runs the CLI and
 #: can reach the open surfaces.
 DEFAULT_SURFACE = "ws://127.0.0.1:18700"
-#: Where `seed/install.sh` puts the library the dispatcher loads.
+#: Where `seed/install.sh` puts the library the verdict reads.
 DEFAULT_SKILLS = Path("~/.agents/skills")
 #: One JSON line per verdict, beside the wiki the run writes into.
 DEFAULT_AUDIT = DEFAULT_WIKI.parent / "verdicts.jsonl"
@@ -102,6 +102,9 @@ def capability(
     skills_root: Path = DEFAULT_SKILLS,
     wiki_root: Path = DEFAULT_WIKI,
     allowed_tools: frozenset[str] = frozenset(),
+    needs_tools: frozenset[str] = frozenset(),
+    docs: tuple[str, ...] = (),
+    exclude: frozenset[str] = frozenset(),
 ) -> Decision | None:
     """The verdict for this question, or None when no library is installed.
 
@@ -119,10 +122,11 @@ def capability(
         logger.info("no skill library at %s (%s) — verdict skipped", skills_root, exc)
         return None
     return decide(
-        Task(id="research", text=question),
+        Task(id="research", text=question, needs_tools=needs_tools, docs=docs),
         library,
         allowed_tools=allowed_tools,
         coverage=wiki_coverage(wiki_root),
+        exclude=exclude,
     )
 
 

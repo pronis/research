@@ -1,4 +1,4 @@
-"""The seed library: what installs is what the dispatcher can load, and every skill vets.
+"""The seed library: what installs is what the verdict can load, and every skill vets.
 
 Spec 5 "Seeded, never cold" — the shipped set is checked here rather than trusted,
 because a skill that fails the parser or the vetter on the owner's machine fails
@@ -60,7 +60,7 @@ def test_dry_run_lists_exactly_what_it_would_copy(tmp_path: Path):
     assert not dest.exists()
 
 
-def test_install_writes_the_library_the_dispatcher_loads(tmp_path: Path):
+def test_install_writes_the_library_the_verdict_loads(tmp_path: Path):
     dest = tmp_path / "agents"
     listed = install(dest)
     assert set(listed) == payload()

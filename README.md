@@ -1,6 +1,6 @@
 # hai-research
 
-HAI OS research and know-how: the local research stack (ddgs search + trafilatura reading, no API keys), the LLM-Wiki knowledge engine (claims with source URL + retrieval date + a mechanical evidence grade, supersession, contradiction detection, lint), the research operator writing cited wiki pages into the KnowledgeStore, and the learn-before-do dispatcher — task → mechanical capability verdict (can / learn-first / escalate) → learn-first drafts a skill staged behind an approval → fresh agent launched with only the matched skill in context. Contract: Spec 5 in the vault's `HAI OS Fabric Specs.md`; the pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
+HAI OS research and know-how: the local research stack (ddgs search + trafilatura reading, no API keys), the LLM-Wiki knowledge engine (claims with source URL + retrieval date + a mechanical evidence grade, supersession, contradiction detection, lint), the research operator writing cited wiki pages into the KnowledgeStore, and the learn-before-do verdict — task → mechanical capability verdict (can / learn-first / escalate) → learn-first drafts a skill staged behind an approval. The dispatcher that runs the matched skill in a fresh agent lives in hai-os `background/dispatch.py` and reads the verdict through `hai-research verdict`. Contract: Spec 5 in the vault's `HAI OS Fabric Specs.md`; the pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
 
 **Stage 1 — search + read (built)**: `src/hai_research/search.py` queries the
 web via `ddgs` (no API key, no new service), `src/hai_research/fetch.py`
@@ -90,7 +90,7 @@ as a silent `a2ui-unknown` marker rather than an error. Tests drive a scripted
 question against the in-process fake web and a scripted model reply through the
 same seam `proxy_chat` occupies; no test reaches the live web or a real model.
 
-**Stage 3 + 4 — learn-before-do and dispatch (built)**: `src/hai_research/skills.py`
+**Stage 3 + 4 — learn-before-do and the verdict (built)**: `src/hai_research/skills.py`
 loads the skill library — agentskills.io packages read by OpenJarvis's own
 `SkillParser`, so the manifest here is exactly the one the engine sees — and
 refuses a cold one: at least one active skill plus the decider file
@@ -102,37 +102,22 @@ verdict (`verdict.py`) is **mechanical**: `decide` branches on observables only
 the task and the skill need, wiki coverage (rows in the KB), primary docs
 supplied — and returns `can` / `learn-first` / `escalate` with the observables
 as the audit row; a model's confidence rides on the decision as an annotation
-and is never read by a branch. `RunMonitor` is the in-run trigger, also counted
-never judged — N consecutive tool failures, a repeated identical call, a step
-budget exceeded — and `reopen` decides again with the failing skill excluded.
+and is never read by a branch. `hai-research verdict --task <text>
+[--needs-tool T]... [--doc URL]... [--allowed-tool T]... [--exclude SKILL]...
+--json` prints the decision as JSON (verdict, skill, score, observables,
+annotations, and for a matched skill its `path`, `body`, `required_capabilities`,
+`model` and `tier`), reads the library at `~/.agents/skills`, counts wiki
+coverage and appends the audit row; a reopened verdict is the same call with
+the failed skill in `--exclude`. The in-run triggers and the fresh-agent run
+belong to hai-os (`background/run_monitor.py`, `background/dispatch.py`).
 `learn.py` is learn-first: the primary docs read through Stage 1 (EXTERNAL,
 framed as untrusted data in the prompt), a draft `SKILL.md` + `scripts/` +
 `evals.md` from the local model through the context proxy, validated by the
 OpenJarvis parser and the skill token budget, written under `staged/` — present
 on disk, invisible to matching, and activated only by `Library.approve`, never
-by the loop. `dispatch.py` launches **one fresh managed agent per task** with
-exactly one skill in context: `assemble` builds the decider and the skill+task
-block as `identity`/`task`-named messages, the shape hai-context's policy pins
-(`policy.section_of`) — but the runner is core-direct, not proxy-routed. It
-posts only `system_prompt` (the decider) and `instruction` (skill + task) as
-plain config strings straight to OpenJarvis core's `/v1/managed-agents`, a
-control-plane endpoint the context proxy never fronts: the proxy parses
-`messages` only on a `/chat/completions` call, confirmed by posting both
-shapes through an in-process proxy and reading back
-`GET /v1/context/sessions/{session}` — the managed-agent shape records empty
-sections and zero live tokens, a chat-completions call carrying the same
-`name` tags lands them under `identity`/`task` exactly as the policy
-describes. So the `name` tags never reach the wire, and today's managed-agent
-run is unpinned and unbudgeted by hai-context, whatever context the agent's
-own tick loop later builds. The model comes from the Router's skill binding
-(`model` outright, else `tier` over the candidate list), the tool list the
-verdict already checked; the `Dispatcher` keeps nothing between tasks —
-continuity lives in the KB and anneal. Tests drive a fake runner and assert
-the create payload is exactly `{model, system_prompt, instruction, tools,
-skills}` — no section metadata forwarded. Tests also run a synthetic seed
-library shaped like the owner's (three skills + decider) through all three
-verdicts, prove a staged skill is present but inert until approved, and that
-every launch carries exactly one skill.
+by the loop. Tests run a synthetic seed library shaped like the owner's (three
+skills + decider) through all three verdicts and prove a staged skill is present
+but inert until approved.
 
 **The vetter (built)**: `src/hai_research/vetter.py` is the two gates every
 drafted or imported skill passes before it lands under `staged/` — LobsterAI's
@@ -155,7 +140,7 @@ rejects on its own, named.
 The frontmatter parse (R4's `skills.validate_skill_md`, R5's
 `vetter.vet_frontmatter`) recognizes the agentskills.io base fields plus
 OpenJarvis's own `FIELD_MAPPING` (`model`, `tier`, `tags`, ... — already
-reaching dispatch's Router binding unchanged) plus the field-survey's P2
+reaching the verdict's `model`/`tier` binding unchanged) plus the field-survey's P2
 extras (Blueprint §14, from OpenHuman/mercury): `triggers:` (senses-bus event
 patterns that would auto-run the skill — matched here, never executed, no
 lane in this repo runs one yet) and `allowed_tools:` (mercury's per-turn tool
@@ -283,10 +268,10 @@ for after S2's interview: the transcript compressed into a Skill-shaped
 mockable seam like every other model call in this stack. The description is
 never a shorter name — a triple whose description just restates the label is
 rejected, because the actual bar is "unpacks on a model with a weak prior
-about the phrase," not "short." `dispatch.assemble` takes the rendered triple
-as `owner_intent` and folds it into the same `name: "task"` message the skill
-and task text already share, so it is pinned and budgeted by hai-context's
-policy for free — no new section, no new policy entry. Nothing wires this into
+about the phrase," not "short." hai-os `background/dispatch.py` is the
+reader of the record: it folds the rendered triple into the same `name: "task"`
+message the skill and task text already share, so it is pinned and budgeted by
+hai-context's policy for free — no new section, no new policy entry. Nothing wires this into
 a first-boot trigger or into `scientist/__main__.py`'s automatic phases; it
 runs on its own, alongside `hai-interview` and `hai-bench-bridge`, until
 the owner decides where in setup it should fire.
