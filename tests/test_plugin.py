@@ -13,6 +13,7 @@ from openjarvis.core.registry import ToolRegistry
 
 from hai_research import plugin
 from hai_research.plugin import (
+    PrivateResearchTool,
     ResearchTool,
     ResearchToolError,
     capability,
@@ -30,13 +31,15 @@ class Spy:
     def __init__(self, error: str = "") -> None:
         self.questions: list[str] = []
         self.sources: list[int] = []
+        self.where: list[tuple[str, ...]] = []
         self.error = error
 
-    def __call__(self, question: str, sources: int) -> str:
+    def __call__(self, question: str, sources: int, where: tuple[str, ...]) -> str:
         if self.error:
             raise ResearchToolError(self.error)
         self.questions.append(question)
         self.sources.append(sources)
+        self.where.append(where)
         return question
 
 
@@ -80,6 +83,7 @@ def test_an_uncovered_question_starts_one_background_run(tool, tmp_path: Path):
     assert result.success
     assert spy.questions == ["what changed in the caddy reverse proxy config"]
     assert spy.sources == [plugin.DEFAULT_SOURCES]
+    assert spy.where == [plugin.OPEN_PLACES]
     assert "minutes" in result.content
     assert result.metadata["ends_turn"] is True
     row = json.loads((tmp_path / "verdicts.jsonl").read_text().splitlines()[-1])
@@ -101,6 +105,42 @@ def test_the_agent_chooses_how_many_sources_a_run_reads(tool):
     for bad in (0, 13, "many", True):
         assert not tool(spy).execute(question=question, sources=bad).success
     assert spy.sources == [8]
+
+
+def test_the_agent_chooses_where_to_look_among_the_open_places(tool):
+    spy = Spy()
+    question = "how does the gateway start a research run"
+    assert tool(spy).execute(question=question, where=["code", "docs", "code"]).success
+    assert tool(spy).execute(question=question, where="docs").success
+    for bad in ([], ["vault"], ["web", "vault"], ["moon"], 3):
+        assert not tool(spy).execute(question=question, where=bad).success
+    assert spy.where == [("code", "docs"), ("docs",)]
+
+
+def test_a_local_only_run_skips_the_web_verdict(tool, tmp_path: Path):
+    spy = Spy()
+    # Covered by an installed skill, which would answer `can` for a web run.
+    assert tool(spy).execute(question="write a readme for this repository", where=["code"]).success
+    assert spy.where == [("code",)]
+    assert not (tmp_path / "verdicts.jsonl").exists()
+
+
+def test_research_private_is_registered_asks_first_and_searches_only_the_vault(tmp_path: Path):
+    assert ToolRegistry.contains("research_private")
+    spec = ToolRegistry.create("research_private").spec
+    # Without the flag the engine's ToolExecutor never reaches the approval gate.
+    assert spec.requires_confirmation is True
+    assert "where" not in spec.parameters["properties"]
+    assert ToolRegistry.create("research").spec.requires_confirmation is False
+
+    spy = Spy()
+    private = PrivateResearchTool(
+        start=spy, skills_root=tmp_path / "absent", wiki_root=tmp_path / "wiki",
+        audit=tmp_path / "verdicts.jsonl",
+    )
+    assert private.execute(question="what did I note about sleep", where=["web"]).success
+    assert spy.where == [(plugin.VAULT,)]
+    assert not private.execute(question=" ").success
 
 
 def test_an_empty_question_never_reaches_the_surface(tool):
@@ -134,7 +174,13 @@ def test_only_the_two_answer_frames_are_read_as_an_answer():
 def test_start_run_speaks_the_gateway_protocol(tmp_path: Path, monkeypatch):
     """Against a loopback stand-in for hai-surface: bearer token in, one frame out."""
     serve = pytest.importorskip("websockets.sync.server").serve
-    monkeypatch.setattr("hai_research.plugin.read_token", lambda: "s3cret")
+    principals: list[str] = []
+
+    def read_token(principal: str = plugin.PRINCIPAL) -> str:
+        principals.append(principal)
+        return f"s3cret-{principal}"
+
+    monkeypatch.setattr("hai_research.plugin.read_token", read_token)
     seen: dict = {}
 
     def handler(connection):
@@ -151,16 +197,24 @@ def test_start_run_speaks_the_gateway_protocol(tmp_path: Path, monkeypatch):
         thread.start()
         try:
             assert start_run("why", 7, url=f"ws://127.0.0.1:{port}", timeout=5) == "why"
+            sent = seen["sent"]
+            assert seen["auth"] == "Bearer s3cret-research"
+            assert start_run("why", 2, ("vault",), url=f"ws://127.0.0.1:{port}", timeout=5)
         finally:
             server.shutdown()
             thread.join(timeout=2)
 
-    assert seen["auth"] == "Bearer s3cret"
-    assert seen["sent"] == {"type": "research.run", "question": "why", "sources": 7}
+    assert sent == {
+        "type": "research.run", "question": "why", "sources": 7, "where": ["web", "code", "docs"]
+    }
+    # A vault run goes in as the engine, the only non-cockpit principal the gateway lets in.
+    assert seen["sent"]["where"] == ["vault"]
+    assert seen["auth"] == "Bearer s3cret-gateway"
+    assert principals == ["research", "gateway"]
 
 
 def test_a_dead_surface_is_one_message(monkeypatch):
-    monkeypatch.setattr("hai_research.plugin.read_token", lambda: "s3cret")
+    monkeypatch.setattr("hai_research.plugin.read_token", lambda principal="research": "s3cret")
     with pytest.raises(ResearchToolError, match="did not take the run"):
         start_run("why", url="ws://127.0.0.1:1", timeout=2)
 
@@ -198,5 +252,6 @@ def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
     assert plugin.MAX_QUESTION_CHARS == cli.MAX_QUESTION_CHARS
     assert plugin.DEFAULT_SOURCES == synth.DEFAULT_MAX_SOURCES
     assert plugin.MAX_SOURCES == synth.MAX_SOURCES
+    assert (*plugin.OPEN_PLACES, plugin.VAULT) == synth.PLACES
     assert plugin.DEFAULT_WIKI == cli.DEFAULT_WIKI
     assert plugin.token_path() == synth.token_path()

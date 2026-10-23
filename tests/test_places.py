@@ -1,0 +1,148 @@
+"""One pass per place, then a presenter the code cannot skip.
+
+The local readers are replaced at `synth.read_local`, the seam `research()`
+calls, and the model is a fake that answers each step from the one source it
+was shown — so every assertion here is about what a prompt held.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from hai_research import synth
+from hai_research.fetch import FetchedPage
+from hai_research.local import LocalError
+from hai_research.synth import PRESENT_PROMPT, SYSTEM_PROMPT, SynthError, research
+from hai_research.wiki import Wiki
+
+QUESTION = "how does the gateway start a research run"
+TEXT = {
+    "code": "CODE-ONLY the gateway spawns the research CLI as a subprocess.",
+    "docs": "DOCS-ONLY the research tab shows each finished page as a panel.",
+    "vault": "VAULT-ONLY a private note about research habits.",
+}
+
+
+def pages_for(place, question, *, max_sources, roots=None):
+    return [FetchedPage(url=f"file:///{place}/note.md", text=TEXT[place], fetched_at="2026-10-23")]
+
+
+class Model:
+    """Step replies cite the one source shown; the presenter reply is scripted."""
+
+    def __init__(self, present_reply=None):
+        self.calls: list[list[dict[str, str]]] = []
+        self.present_reply = present_reply
+
+    def __call__(self, messages):
+        self.calls.append(messages)
+        if messages[0]["content"] == PRESENT_PROMPT:
+            if self.present_reply is not None:
+                return self.present_reply
+            return json.dumps({"digest": "Presented answer.", "order": []})
+        shown = messages[-1]["content"]
+        place = next(p for p, text in TEXT.items() if text in shown)
+        return json.dumps({
+            "digest": f"{place} digest",
+            "claims": [{"text": f"{place} claim", "source": 1, "quote": TEXT[place][:20]}],
+        })
+
+    def steps(self):
+        return [m[-1]["content"] for m in self.calls if m[0]["content"] == SYSTEM_PROMPT]
+
+    def presents(self):
+        return [m[-1]["content"] for m in self.calls if m[0]["content"] == PRESENT_PROMPT]
+
+
+@pytest.fixture(autouse=True)
+def local_pages(monkeypatch):
+    monkeypatch.setattr(synth, "read_local", pages_for)
+
+
+def test_each_place_is_its_own_pass_and_no_prompt_holds_two_places_sources(tmp_path):
+    model = Model()
+    result = research(QUESTION, wiki=Wiki(tmp_path), where=["code", "docs", "vault"], chat=model)
+
+    steps = model.steps()
+    assert len(steps) == 3
+    for step in steps:
+        held = [place for place, text in TEXT.items() if text in step]
+        assert len(held) == 1, held
+        # Every pass starts from an empty report, never the previous place's.
+        assert "DIGEST: (nothing yet)" in step
+    assert result.where == ["code", "docs", "vault"]
+    assert [s.url for s in result.sources] == [
+        "file:///code/note.md", "file:///docs/note.md", "file:///vault/note.md"
+    ]
+
+
+def test_the_presenter_runs_last_and_sees_claims_never_sources(tmp_path):
+    model = Model()
+    research(QUESTION, wiki=Wiki(tmp_path), where=["code", "docs"], chat=model)
+
+    presents = model.presents()
+    assert len(presents) == 1
+    assert model.calls[-1][0]["content"] == PRESENT_PROMPT
+    shown = presents[0]
+    assert "code claim" in shown and "docs claim" in shown
+    assert not any(text in shown for text in TEXT.values())
+
+
+def test_the_presenter_runs_even_for_one_place(tmp_path):
+    model = Model()
+    research(QUESTION, wiki=Wiki(tmp_path), where=["code"], chat=model)
+    assert len(model.presents()) == 1
+
+
+def test_the_page_digest_and_order_come_from_the_presenter_alone(tmp_path):
+    # c2 is docs, c1 code, c3 vault; c9 is invented and c3 is left out.
+    reply = json.dumps({"digest": "Docs first, then code.", "order": ["c2", "c9", "c1", "c2"]})
+    result = research(
+        QUESTION, wiki=Wiki(tmp_path), where=["code", "docs", "vault"], chat=Model(reply)
+    )
+
+    assert result.page.digest == "Docs first, then code."
+    assert [c.text for c in result.page.claims] == ["docs claim", "code claim", "vault claim"]
+
+
+@pytest.mark.parametrize(
+    "reply",
+    ["not json", json.dumps({"order": ["c1"]}), json.dumps({"digest": "  "}), json.dumps([1])],
+)
+def test_a_presenter_without_a_digest_fails_the_run_and_saves_nothing(tmp_path, reply):
+    wiki = Wiki(tmp_path)
+    with pytest.raises(SynthError, match="presenter"):
+        research(QUESTION, wiki=wiki, slug="gateway", where=["code"], chat=Model(reply))
+    assert not wiki.path("gateway").exists()
+
+
+def test_the_critic_never_sees_a_local_place(tmp_path):
+    def critic_chat(messages):
+        raise AssertionError("the critic was called for a local place")
+
+    research(
+        QUESTION, wiki=Wiki(tmp_path), where=["vault"], chat=Model(),
+        critic=True, critic_chat=critic_chat,
+    )
+
+
+def test_a_place_that_cannot_be_read_is_reported_and_the_others_still_run(
+    tmp_path, monkeypatch
+):
+    def reader(place, question, *, max_sources, roots=None):
+        if place == "vault":
+            raise LocalError("no vault here")
+        return pages_for(place, question, max_sources=max_sources)
+
+    monkeypatch.setattr(synth, "read_local", reader)
+    result = research(QUESTION, wiki=Wiki(tmp_path), where=["vault", "code"], chat=Model())
+    assert result.place_errors == {"vault": "no vault here"}
+    assert [c.text for c in result.page.claims] == ["code claim"]
+
+
+@pytest.mark.parametrize("where", [[], ["moon"], ["code", "moon"]])
+def test_where_names_known_places_only(tmp_path, where):
+    with pytest.raises(SynthError, match="where"):
+        research(QUESTION, wiki=Wiki(tmp_path), where=where, chat=Model())

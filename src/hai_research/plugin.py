@@ -1,6 +1,7 @@
 """The module name the engine's plugin loader imports: ``hai_research.plugin``.
 
-Importing it registers the `research` tool in ``ToolRegistry``. Add it to the
+Importing it registers the `research` and `research_private` tools in
+``ToolRegistry``. Add it to the
 engine's config as::
 
     [plugins]
@@ -12,6 +13,15 @@ owns the one-run-at-a-time slot and broadcasts the finished page to every
 attached body as an `a2ui.panel`, so nothing here re-implements either. Before
 paying for a web run it asks `verdict.decide`: a question the installed skill
 library already covers answers `can` and stops.
+
+`research` looks on the web, in our code and in our documents, one place at a
+time; the engine's model picks which. The owner's private vault is a second
+tool, `research_private`, so that each call is its own approval: it is
+`requires_confirmation`, and the engine's approval policy keeps it in its
+always-ask set, which neither the trust dial nor a remembered rule answers.
+It reaches hai-surface with the engine's own `gateway` token, because the
+gateway refuses a vault run from any other principal but the cockpit's: the
+research lane's token reads untrusted web pages and must never start one.
 """
 
 from __future__ import annotations
@@ -48,6 +58,10 @@ MAX_QUESTION_CHARS = 500
 #: `synth.DEFAULT_MAX_SOURCES` and `synth.MAX_SOURCES`.
 DEFAULT_SOURCES = 3
 MAX_SOURCES = 12
+#: `synth.PLACES`: what `research` may search, and the place only
+#: `research_private` searches.
+OPEN_PLACES = ("web", "code", "docs")
+VAULT = "vault"
 #: `cli.DEFAULT_WIKI`, resolved from this file rather than from cli.py's
 #: REPO_ROOT — both sit one directory apart inside the same package.
 DEFAULT_WIKI = Path(__file__).resolve().parents[2] / "var" / "review" / "wiki"
@@ -56,6 +70,9 @@ DEFAULT_WIKI = Path(__file__).resolve().parents[2] / "var" / "review" / "wiki"
 TOKEN_DIR = "~/.config/hai/tokens"
 TOKEN_LEGACY = "~/.config/hai/token"
 PRINCIPAL = "research"
+#: The engine's own principal, the only one besides the cockpit's that
+#: hai-surface lets start a vault run.
+VAULT_PRINCIPAL = "gateway"
 
 #: hai-surface's gateway (Spec 1), the only process that both runs the CLI and
 #: can reach the open surfaces.
@@ -73,14 +90,14 @@ class ResearchToolError(RuntimeError):
     """The run could not be started. Never raised for a run that failed later."""
 
 
-def token_path() -> Path:
-    """This lane's token file, or the shared one on a box predating the split."""
-    own = Path(TOKEN_DIR).expanduser() / PRINCIPAL
+def token_path(principal: str = PRINCIPAL) -> Path:
+    """A principal's token file, or the shared one on a box predating the split."""
+    own = Path(TOKEN_DIR).expanduser() / principal
     return own if own.is_file() else Path(TOKEN_LEGACY).expanduser()
 
 
-def read_token() -> str:
-    return token_path().read_text().strip()
+def read_token(principal: str = PRINCIPAL) -> str:
+    return token_path(principal).read_text().strip()
 
 
 def wiki_coverage(wiki_root: Path = DEFAULT_WIKI) -> Callable[[str], int]:
@@ -167,6 +184,7 @@ def frame_reply(raw: str | bytes) -> tuple[bool, str] | None:
 def start_run(
     question: str,
     sources: int = DEFAULT_SOURCES,
+    where: tuple[str, ...] = OPEN_PLACES,
     *,
     url: str = DEFAULT_SURFACE,
     timeout: float = HANDSHAKE_S,
@@ -175,7 +193,7 @@ def start_run(
     from websockets.sync.client import connect  # openjarvis's own dependency
 
     try:
-        token = read_token()
+        token = read_token(VAULT_PRINCIPAL if VAULT in where else PRINCIPAL)
     except OSError as exc:
         raise ResearchToolError(str(exc)) from exc
     try:
@@ -188,7 +206,12 @@ def start_run(
             max_size=None,
         ) as socket:
             socket.send(
-                json.dumps({"type": "research.run", "question": question, "sources": sources})
+                json.dumps({
+                    "type": "research.run",
+                    "question": question,
+                    "sources": sources,
+                    "where": list(where),
+                })
             )
             while True:
                 reply = frame_reply(socket.recv(timeout=timeout))
@@ -206,14 +229,14 @@ def start_run(
 
 @ToolRegistry.register("research")
 class ResearchTool(BaseTool):
-    """Research a question on the web and write a cited wiki page, in the background."""
+    """Research a question on the web, our code or our documents, in the background."""
 
     tool_id = "research"
 
     def __init__(
         self,
         *,
-        start: Callable[[str, int], str] = start_run,
+        start: Callable[[str, int, tuple[str, ...]], str] = start_run,
         skills_root: Path = DEFAULT_SKILLS,
         wiki_root: Path = DEFAULT_WIKI,
         audit: Path = DEFAULT_AUDIT,
@@ -230,9 +253,11 @@ class ResearchTool(BaseTool):
         return ToolSpec(
             name="research",
             description=(
-                "Research a question on the web and write a cited wiki page."
+                "Research a question and write a cited wiki page. It looks in each"
+                " place in `where`, one at a time, then presents the findings together."
                 " Returns immediately: the run takes minutes and its page appears"
-                " on the open surfaces when it is done."
+                " on the open surfaces when it is done. For the owner's private notes"
+                " use research_private instead."
             ),
             parameters={
                 "type": "object",
@@ -251,6 +276,19 @@ class ResearchTool(BaseTool):
                             f"How many web pages to read, 1-{MAX_SOURCES} (default"
                             f" {DEFAULT_SOURCES}). Each adds about a minute; ask for more"
                             " when the question is broad or the sources may disagree."
+                        ),
+                    },
+                    "where": {
+                        "type": "array",
+                        "items": {"type": "string", "enum": list(OPEN_PLACES)},
+                        "minItems": 1,
+                        "uniqueItems": True,
+                        "description": (
+                            "Where to look (default all three). web: the internet, for"
+                            " anything outside HAI OS. code: the HAI OS repositories, for"
+                            " how something here works or where it lives. docs: our own"
+                            " documents and the memoryfield, for what was decided, measured"
+                            " or written down. Each place costs `sources` more minutes."
                         ),
                     },
                 },
@@ -273,6 +311,20 @@ class ResearchTool(BaseTool):
             sources = 0
         if isinstance(raw_sources, bool) or not 1 <= sources <= MAX_SOURCES:
             return self._fail(f"sources must be a whole number from 1 to {MAX_SOURCES}")
+        raw_where = params.get("where")
+        if raw_where is None:
+            where = OPEN_PLACES
+        elif isinstance(raw_where, str):  # a model often sends "code" for ["code"]
+            where = (raw_where,)
+        elif isinstance(raw_where, list):
+            where = tuple(dict.fromkeys(str(place) for place in raw_where))
+        else:
+            where = ()
+        if not where or any(place not in OPEN_PLACES for place in where):
+            return self._fail(f"where must list places among {', '.join(OPEN_PLACES)}")
+        # The skill verdict weighs a web run's cost; a local-only run never pays it.
+        if "web" not in where:
+            return self._started(question, sources, where, "no web run")
 
         decision = capability(
             question,
@@ -291,20 +343,25 @@ class ResearchTool(BaseTool):
                     ),
                     success=True,
                 )
+        verdict = decision.verdict.value if decision is not None else "no library"
+        return self._started(question, sources, where, f"verdict: {verdict}")
+
+    def _started(
+        self, question: str, sources: int, where: tuple[str, ...], note: str
+    ) -> ToolResult:
         try:
-            self._start(question, sources)
+            self._start(question, sources, where)
         except ResearchToolError as exc:
             return self._fail(str(exc))
-        verdict = decision.verdict.value if decision is not None else "no library"
         # The run has only started, so these words are the whole reply: the engine
         # ends the turn on them (`ends_turn`) rather than letting the model narrate
         # findings that do not exist yet.
         return ToolResult(
             tool_name=self.tool_id,
             content=(
-                f"Researching {question!r} from {sources} sources (verdict: {verdict})."
-                " It takes a few minutes; the finished page arrives here as a panel"
-                " and on the research page."
+                f"Researching {question!r} in {', '.join(where)}, {sources} sources each"
+                f" ({note}). It takes a few minutes; the finished page arrives here as a"
+                " panel and on the research page."
             ),
             success=True,
             metadata={"ends_turn": True},
@@ -314,4 +371,48 @@ class ResearchTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=message, success=False)
 
 
-__all__ = ["ResearchTool", "ResearchToolError", "capability", "start_run"]
+@ToolRegistry.register("research_private")
+class PrivateResearchTool(ResearchTool):
+    """Search the owner's private vault, only after the owner approves this call."""
+
+    tool_id = "research_private"
+
+    @property
+    def spec(self) -> ToolSpec:
+        spec = super().spec
+        properties = {k: v for k, v in spec.parameters["properties"].items() if k != "where"}
+        return ToolSpec(
+            name=self.tool_id,
+            description=(
+                "Search the owner's private notes (their personal vault) and write a cited"
+                " page that stays on this machine. The owner approves every call before"
+                " anything is read. Use it only when the answer is in their own notes."
+            ),
+            parameters={**spec.parameters, "properties": properties},
+            category=spec.category,
+            requires_confirmation=True,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        question = str(params.get("question") or "").strip()
+        if not question:
+            return self._fail("no question given")
+        if len(question) > MAX_QUESTION_CHARS:
+            return self._fail(f"question is over {MAX_QUESTION_CHARS} characters")
+        raw_sources = params.get("sources")
+        try:
+            sources = DEFAULT_SOURCES if raw_sources is None else int(raw_sources)
+        except (TypeError, ValueError):
+            sources = 0
+        if isinstance(raw_sources, bool) or not 1 <= sources <= MAX_SOURCES:
+            return self._fail(f"sources must be a whole number from 1 to {MAX_SOURCES}")
+        return self._started(question, sources, (VAULT,), "approved by the owner")
+
+
+__all__ = [
+    "PrivateResearchTool",
+    "ResearchTool",
+    "ResearchToolError",
+    "capability",
+    "start_run",
+]

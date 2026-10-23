@@ -139,6 +139,17 @@ def test_the_critic_is_on_by_default_and_no_critic_turns_it_off():
     assert _build_parser().parse_args(["ask", "--no-critic", "q"]).critic is False
 
 
+def test_where_is_a_comma_list_of_known_places_and_the_web_by_default(capsys):
+    from hai_research.cli import _build_parser
+
+    parse = _build_parser().parse_args
+    assert parse(["ask", "q"]).where == ["web"]
+    assert parse(["ask", "--where", "code, docs,code", "q"]).where == ["code", "docs"]
+    for bad in ("", "moon", "web,moon"):
+        with pytest.raises(SystemExit):
+            parse(["ask", "--where", bad, "q"])
+
+
 def test_ask_commits_the_page_through_review_dir(make_server, tmp_path):
     wiki = Wiki(tmp_path / "review" / "wiki")
     with make_server(WebHandler) as base_url:

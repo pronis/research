@@ -25,6 +25,7 @@ import json
 import os
 import sys
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -32,7 +33,15 @@ from typing import Any
 
 from .panel import panel
 from .review import ReviewDir
-from .synth import DEFAULT_MAX_SOURCES, MAX_SOURCES, ChatFn, proxy_chat, research
+from .synth import (
+    DEFAULT_MAX_SOURCES,
+    DEFAULT_WHERE,
+    MAX_SOURCES,
+    PLACES,
+    ChatFn,
+    proxy_chat,
+    research,
+)
 from .wiki import PARAPHRASED, QUOTED, Wiki, parse
 
 # `hai-research/src/hai_research/cli.py` -> `hai-research`. Resolved from this
@@ -108,6 +117,8 @@ def cmd_ask(
     search_kwargs: dict[str, Any] | None = None,
     critic: bool = False,
     critic_chat: ChatFn | None = None,
+    where: Sequence[str] = DEFAULT_WHERE,
+    local_roots: dict[str, Path] | None = None,
 ) -> dict[str, Any]:
     """Run Stage 3 and commit the page it writes. ``chat``/``search_kwargs``
 
@@ -128,7 +139,8 @@ def cmd_ask(
     status, sources = "failed", 0
     try:
         result = _ask(wiki, question, max_sources=max_sources, chat=chat,
-                      search_kwargs=search_kwargs, critic=critic, critic_chat=critic_chat)
+                      search_kwargs=search_kwargs, critic=critic, critic_chat=critic_chat,
+                      where=where, local_roots=local_roots)
         status, sources = "done", len(result["sources"])
         return result
     finally:
@@ -145,6 +157,8 @@ def _ask(
     search_kwargs: dict[str, Any] | None,
     critic: bool,
     critic_chat: ChatFn | None,
+    where: Sequence[str],
+    local_roots: dict[str, Path] | None,
 ) -> dict[str, Any]:
     question = question.strip()
     if not question:
@@ -153,7 +167,7 @@ def _ask(
         raise ValueError(f"question is over {MAX_QUESTION_CHARS} characters")
     result = research(
         question, wiki=wiki, max_sources=max_sources, chat=chat, search_kwargs=search_kwargs,
-        critic=critic, critic_chat=critic_chat,
+        critic=critic, critic_chat=critic_chat, where=where, local_roots=local_roots,
     )
     slug = result.page.slug
     markdown = wiki.path(slug).read_text()
@@ -176,7 +190,17 @@ def _ask(
         ],
         "critic_error": result.critic_error,
         "unverified": result.unverified,
+        "where": result.where,
+        "place_errors": result.place_errors,
     }
+
+
+def _places(text: str) -> list[str]:
+    places = [p.strip() for p in text.split(",") if p.strip()]
+    unknown = [p for p in places if p not in PLACES]
+    if not places or unknown:
+        raise argparse.ArgumentTypeError(f"places are {','.join(PLACES)}, got {text!r}")
+    return list(dict.fromkeys(places))
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -209,6 +233,12 @@ def _build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=True,
         help="a reasoning model ranks the search results for primary sources before any is read",
+    )
+    ask.add_argument(
+        "--where",
+        type=_places,
+        default=list(DEFAULT_WHERE),
+        help=f"comma-separated places to look, one pass each: {','.join(PLACES)}",
     )
 
     draft = sub.add_parser(
@@ -359,7 +389,8 @@ def main(argv: list[str] | None = None) -> int:
             result = cmd_show(wiki, args.slug)
         else:
             result = cmd_ask(
-                wiki, args.question, max_sources=args.max_sources, critic=args.critic
+                wiki, args.question, max_sources=args.max_sources, critic=args.critic,
+                where=args.where,
             )
     except Exception as exc:  # noqa: BLE001 - the contract: any failure is
         # {"error": ...} on stdout, never a traceback; the gateway on the

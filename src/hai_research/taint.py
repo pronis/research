@@ -5,3 +5,6 @@ never read off a response, so no caller can fetch its way out of it.
 """
 
 TAINT = "EXTERNAL"
+
+LOCAL = "LOCAL"
+"""On-box text the owner or his agents wrote (code, docs, vault), not attacker-written web."""

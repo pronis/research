@@ -14,7 +14,7 @@ import pytest
 
 from hai_research.panel import custom_event, validate
 from hai_research.polite import RateLimiter
-from hai_research.synth import HUB_LINK, SynthError, research
+from hai_research.synth import HUB_LINK, PRESENT_PROMPT, SynthError, research
 from hai_research.wiki import PARAPHRASED, QUOTED, Page, Wiki
 
 QUESTION = "what replaced flake8 and isort in python linting"
@@ -77,11 +77,21 @@ STEP_2 = json.dumps(
 )
 
 
+# The presenter's reply: every run ends with it, and the page's digest is its.
+PRESENTED = json.dumps({"digest": "Ruff replaced both, as one Rust binary.", "order": []})
+
+
 def scripted(*replies, seen=None):
-    """The model, one reply per step, recording what each step was shown."""
+    """The model, one reply per step, recording what each step was shown.
+
+    The presenter call is answered with ``PRESENTED`` and never recorded, so
+    ``seen`` holds the step prompts alone.
+    """
     queue = list(replies)
 
     def chat(messages):
+        if messages[0]["content"] == PRESENT_PROMPT:
+            return PRESENTED
         if seen is not None:
             seen.append(messages[-1]["content"])
         return queue.pop(0)
@@ -164,7 +174,7 @@ def test_the_page_round_trips_through_the_wiki_it_was_saved_to(make_server, tmp_
     assert reloaded.title == QUESTION
     assert reloaded.topics == ["python", "tooling"]
     assert [c.text for c in reloaded.claims] == [RUFF_CLAIM, ISORT_CLAIM]
-    assert reloaded.digest == json.loads(STEP_2)["digest"], "the last step's rewrite wins"
+    assert reloaded.digest == json.loads(PRESENTED)["digest"], "the presenter's digest wins"
     assert validate(custom_event(reloaded)["value"]) == []
     # Structurally sound: the only findings are the ones a one-page wiki always has.
     assert [(f.kind, f.detail) for f in wiki.lint(as_of="2026-09-04")] == [
