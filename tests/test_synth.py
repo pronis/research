@@ -73,6 +73,25 @@ def test_proxy_chat_carries_the_shared_local_token(make_server):
         proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="wrong")
 
 
+class NullAnswerHandler(ProxyHandler):
+    """The reply a reasoning model gives when its thinking used the whole answer cap."""
+
+    def do_POST(self):  # noqa: N802
+        self.rfile.read(int(self.headers["Content-Length"]))
+        answer = {"choices": [{"finish_reason": "length", "message": {"content": None}}]}
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(answer).encode())
+
+
+def test_proxy_chat_raises_a_synth_error_when_the_model_gives_no_answer(make_server):
+    """A null `content` reached the critic's `reply.strip()` as an AttributeError, which its
+    fallback to search order does not catch, and failed the whole run (2026-10-23)."""
+    with make_server(NullAnswerHandler) as base_url, pytest.raises(SynthError, match="'length'"):
+        proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
+
+
 def test_the_default_model_endpoint_is_the_context_proxy():
     assert DEFAULT_PROXY.endswith(":18701")
 

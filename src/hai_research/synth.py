@@ -244,9 +244,17 @@ def proxy_chat(
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise SynthError(f"context proxy at {base_url} did not answer: {exc}") from exc
     try:
-        return payload["choices"][0]["message"]["content"]
+        choice = payload["choices"][0]
+        content = choice["message"]["content"]
     except (KeyError, IndexError, TypeError) as exc:
         raise SynthError(f"unexpected completion shape from {base_url}") from exc
+    # A reasoning model that spends its whole answer cap thinking returns `content`
+    # null (finish_reason "length"); every caller here would crash on it, not fall back.
+    if not isinstance(content, str):
+        raise SynthError(
+            f"model returned no answer (finish_reason {choice.get('finish_reason')!r})"
+        )
+    return content
 
 
 # --- what came back, checked against what we fetched --------------------------
