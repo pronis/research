@@ -16,7 +16,6 @@ import re
 import shutil
 import subprocess
 from datetime import UTC, datetime
-from itertools import zip_longest
 from pathlib import Path
 
 from .fetch import FetchedPage
@@ -126,6 +125,13 @@ def _window(text: str, kws: list[str]) -> tuple[str, int]:
     return text[start : start + EXCERPT_CHARS], distinct
 
 
+def _score(text: str, kws: list[str]) -> tuple[int, int]:
+    """Distinct keywords in a page, then how many hits: the order every reader ranks by."""
+    lowered = text.lower()
+    counts = [lowered.count(kw) for kw in kws]
+    return sum(1 for c in counts if c), sum(counts)
+
+
 def _page(path: Path, text: str) -> FetchedPage:
     mtime = datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
     return FetchedPage(url=f"file://{path}", text=text, fetched_at=mtime, taint=LOCAL)
@@ -145,14 +151,24 @@ def _rank(files: list[Path], kws: list[str], limit: int) -> list[FetchedPage]:
 
 
 def _rg_files(roots: list[Path], kws: list[str], globs: list[str]) -> list[Path] | None:
-    """Files under roots matching any keyword; rg does not follow symlinks."""
+    """Files under roots matching any keyword, most distinct keywords first.
+
+    One rg per keyword, so the ranking happens before `_rank`'s candidate cap: a
+    question of common words matches thousands of files, and an unordered cut
+    dropped the one that held them all (live, 2026-10-23). rg does not follow symlinks.
+    """
     cmd = ["rg", "--files-with-matches", "--ignore-case", "--no-messages"]
     for glob in globs:
         cmd += ["-g", glob]
+    counts: dict[Path, int] = {}
     for kw in kws:
-        cmd += ["-e", kw]
-    out = _run([*cmd, "--", *map(str, roots)])
-    return None if out is None else [Path(line) for line in out.splitlines() if line]
+        out = _run([*cmd, "-e", kw, "--", *map(str, roots)])
+        if out is None:
+            return None
+        for line in out.splitlines():
+            if line:
+                counts[Path(line)] = counts.get(Path(line), 0) + 1
+    return sorted(counts, key=lambda path: (-counts[path], str(path)))
 
 
 def _repos(root: Path) -> list[Path]:
@@ -202,26 +218,22 @@ def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> l
     codegraph, rg = shutil.which("codegraph"), shutil.which("rg")
     if not codegraph and not rg:
         raise LocalError("neither codegraph nor rg is installed")
-    repos = [root, *_repos(root)]
-    per_repo: list[list[FetchedPage]] = []
-    plain: list[Path] = []
-    for repo in repos:
-        if (repo / ".codegraph").is_dir():
-            out = _run([codegraph, "explore", "--path", str(repo), "--max-files",
-                        str(max_sources), question]) if codegraph else None
-            if out:
-                per_repo.append(_parse_codegraph(out, repo))
-        elif repo != root:
-            plain.append(repo)
-    if rg and plain:
-        globs = [f"*.{s}" for s in SOURCE_SUFFIXES]
-        found = _rg_files(plain, kws, globs) or []
+    pages: list[FetchedPage] = []
+    if codegraph:
+        for repo in [root, *_repos(root)]:
+            if (repo / ".codegraph").is_dir():
+                out = _run([codegraph, "explore", "--path", str(repo), "--max-files",
+                            str(max_sources), question])
+                pages += _parse_codegraph(out, repo) if out else []
+    if rg:
+        found = _rg_files([root], kws, [f"*.{s}" for s in SOURCE_SUFFIXES]) or []
         files = [p for f in found if (p := _readable(f, root, frozenset()))]
-        per_repo.append(_rank(files, kws, max_sources))
-    # Each repo's best first, in turn: the root alone would otherwise fill every slot.
-    pages = [p for tier in zip_longest(*per_repo) for p in tier if p is not None]
+        pages += _rank(files, kws, max_sources)
     seen: set[str] = set()
     unique = [p for p in pages if not (p.url in seen or seen.add(p.url))]
+    # One scale for both tools: codegraph's own order ranked a benchmark script
+    # above `research_run` for a question about starting a research run.
+    unique.sort(key=lambda page: _score(page.text, kws), reverse=True)
     return unique[:max_sources]
 
 

@@ -5,8 +5,11 @@ this lane's own `research` token as a bearer — Spec 5 and Spec 2 rule 5), neve
 directly: that is the one component that transcripts, budgets and fences a
 request, and a second path to a model would be a second, unfenced one. The token
 is this lane's and not the gateway's on purpose: everything here has read
-untrusted web pages by the time it calls, and the proxy admits `gateway` alone
-to its cloud escalation lane.
+untrusted web pages by the time it calls, and the proxy lets this token escalate
+to the cloud only for `reason` and `cheap` (hai-context `cloud.PRINCIPAL_PURPOSES`,
+D.83), where the gateway may use every purpose. Here only the critic escalates,
+and it sees web search results alone: no local place's text, the vault's
+included, is ever put in an escalated call.
 
 Nothing the model says about its own sourcing is taken on trust. Every claim it
 returns is re-graded here against the text this repo actually fetched, so the
@@ -317,6 +320,13 @@ _FENCE = re.compile(r"^\s*```(?:json)?\s*|\s*```\s*$")
 _KEY_CHARS = re.compile(r"[^a-z0-9]+")
 
 
+def _first_json(reply: str) -> Any:
+    """The first JSON value in a reply. The local model sometimes writes its object
+    and then keeps going (live 2026-10-23: "Extra data" after a complete reply)."""
+    data, _ = json.JSONDecoder().raw_decode(_FENCE.sub("", reply.strip()))
+    return data
+
+
 def _same_text(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower())
 
@@ -329,7 +339,7 @@ def parse_drafts(reply: str) -> tuple[str, list[str], list[Draft]]:
     """Read one step's JSON. A shape we cannot read is an error, never a guess;
     a source that adds nothing is an empty claim list, not an error."""
     try:
-        data = json.loads(_FENCE.sub("", reply.strip()))
+        data = _first_json(reply)
     except ValueError as exc:
         raise SynthError(f"model reply was not JSON: {exc}") from exc
     if not isinstance(data, dict):
@@ -462,7 +472,7 @@ def rank_results(
     """
     reply = chat(_critic_prompt(question, results))
     try:
-        data = json.loads(_FENCE.sub("", reply.strip()))
+        data = _first_json(reply)
         rows = data["ranked"]
     except (ValueError, KeyError, TypeError) as exc:
         raise SynthError(f"critic reply was not the ranked JSON: {exc}") from exc
@@ -640,7 +650,7 @@ def present(
     messages, ids = present_prompt(question, reports)
     reply = chat(messages)
     try:
-        data = json.loads(_FENCE.sub("", reply.strip()))
+        data = _first_json(reply)
     except ValueError as exc:
         raise SynthError(f"presenter reply was not JSON: {exc}") from exc
     digest = data.get("digest") if isinstance(data, dict) else None

@@ -171,6 +171,13 @@ def test_parse_drafts_refuses_a_shape_it_cannot_read(reply):
         parse_drafts(reply)
 
 
+def test_parse_drafts_reads_a_complete_reply_the_model_kept_writing_after():
+    # Live, 2026-10-23: "Extra data" after a whole object cost a run its claims.
+    digest, _, drafts = parse_drafts('{"digest": "d", "claims": [{"text": "t"}]}\n\nNote: more')
+    assert digest == "d"
+    assert [d.text for d in drafts] == ["t"]
+
+
 def test_a_verbatim_span_grades_quoted_and_an_absent_one_paraphrased():
     claims, unverified, _ = verify(
         [
