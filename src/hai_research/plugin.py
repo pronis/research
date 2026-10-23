@@ -296,15 +296,18 @@ class ResearchTool(BaseTool):
         except ResearchToolError as exc:
             return self._fail(str(exc))
         verdict = decision.verdict.value if decision is not None else "no library"
+        # The run has only started, so these words are the whole reply: the engine
+        # ends the turn on them (`ends_turn`) rather than letting the model narrate
+        # findings that do not exist yet.
         return ToolResult(
             tool_name=self.tool_id,
             content=(
                 f"Researching {question!r} from {sources} sources (verdict: {verdict})."
-                " It takes a few minutes."
-                " The finished page arrives on every open surface as a panel, and is"
-                " listed by `hai-research list` from then on."
+                " It takes a few minutes; the finished page arrives here as a panel"
+                " and on the research page."
             ),
             success=True,
+            metadata={"ends_turn": True},
         )
 
     def _fail(self, message: str) -> ToolResult:

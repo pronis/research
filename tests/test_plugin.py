@@ -66,6 +66,8 @@ def test_a_covered_question_answers_can_without_a_run(tool, tmp_path: Path):
     result = tool(spy).execute(question="write a readme for this repository")
     assert result.success
     assert "crafting-readmes" in result.content
+    # The model still has a skill to follow, so the turn goes on.
+    assert not result.metadata.get("ends_turn")
     assert spy.questions == []
     row = json.loads((tmp_path / "verdicts.jsonl").read_text().splitlines()[-1])
     assert row["verdict"] == Verdict.CAN.value
@@ -79,6 +81,7 @@ def test_an_uncovered_question_starts_one_background_run(tool, tmp_path: Path):
     assert spy.questions == ["what changed in the caddy reverse proxy config"]
     assert spy.sources == [plugin.DEFAULT_SOURCES]
     assert "minutes" in result.content
+    assert result.metadata["ends_turn"] is True
     row = json.loads((tmp_path / "verdicts.jsonl").read_text().splitlines()[-1])
     assert row["verdict"] == Verdict.ESCALATE.value
 
