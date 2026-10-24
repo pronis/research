@@ -146,3 +146,22 @@ def test_a_place_that_cannot_be_read_is_reported_and_the_others_still_run(
 def test_where_names_known_places_only(tmp_path, where):
     with pytest.raises(SynthError, match="where"):
         research(QUESTION, wiki=Wiki(tmp_path), where=where, chat=Model())
+
+
+def test_a_claim_kept_at_one_step_is_not_also_unverified_from_another():
+    # Live 2026-10-24: a vault page listed a claim under Claims and again under
+    # open questions, because a later step restated it with a source out of range.
+    text = "the setup note excludes the build output"
+    replies = iter([
+        json.dumps({"digest": "d", "claims": [{"text": text, "source": 1}]}),
+        json.dumps({"digest": "d", "claims": [{"text": text.upper(), "source": 9}]}),
+    ])
+    pages = [
+        FetchedPage(url=f"file:///vault/{n}.md", text="note", fetched_at="2026-10-24")
+        for n in (1, 2)
+    ]
+    report = synth._place_run(
+        QUESTION, "vault", pages, max_sources=2, chat=lambda _: next(replies), wiki_pages=[]
+    )
+    assert [c.text for c in report.claims] == [text]
+    assert report.unverified == []

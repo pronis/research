@@ -608,6 +608,11 @@ def _place_run(
         report.digest = step_digest or report.digest
         report.links += [link for link in step_links if link not in report.links]
     report.authority = authority[: len(report.sources)]
+    # A step that restates a kept claim with a bad citation must not list it as unsupported too.
+    kept = {_same_text(claim.text) for claim in report.claims}
+    report.unverified = list(
+        dict.fromkeys(text for text in report.unverified if _same_text(text) not in kept)
+    )
     return report
 
 
