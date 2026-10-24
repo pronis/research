@@ -36,8 +36,10 @@ STOPWORDS = frozenset(
     "what when where which does that this with from into have make used about there "
     "your their will would could should how why who whom whose".split()
     # How a request is phrased, never what it is about: the engine's model
-    # rewords a question into "please examine the code and documentation".
+    # rewords a question into "please examine the code and documentation", and a
+    # vault one into "what did the owner write about ...".
     + "please examine explain describe tell show code documentation docs process".split()
+    + "owner write wrote written notes private search find".split()
 )
 # Three-letter words a phrase is never built from; longer ones are STOPWORDS.
 SHORT_STOPWORDS = frozenset(

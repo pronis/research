@@ -157,6 +157,13 @@ def test_request_words_are_not_keywords():
     assert local.keywords(question) == ["gateway", "start", "research"]
 
 
+def test_vault_request_words_are_not_keywords():
+    # Live 2026-10-24: "owner" and "write" outranked the topic, and a one-source
+    # vault run read a note that named Syncthing once instead of its setup note.
+    question = "What did the owner write about Syncthing in my private notes?"
+    assert local.keywords(question) == ["syncthing"]
+
+
 def test_excerpt_is_verbatim_and_centred(tmp_path):
     body = "filler line\n" * 2000 + "the zebrafish ledger sits here\n" + "filler line\n" * 2000
     _write(tmp_path / "hai-memoryfield" / "pages" / "big.md", body)
