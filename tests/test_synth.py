@@ -207,6 +207,32 @@ def test_an_uncited_or_invented_citation_is_unverified_not_a_claim():
     assert unverified == ["no source given", "source seven of one"]
 
 
+@pytest.mark.parametrize(
+    "text, quote, kept",
+    [
+        # Live 2026-10-24: a host name the vault never names, on a paraphrased claim.
+        ("the setup ran on machine Ox-07", None, False),
+        # Live 2026-10-24: a quoted claim restating "1-{research.MAX_QUESTION}" as a number.
+        ("a question must be 1-50 characters", "must be 1-{research.MAX_QUESTION}", False),
+        ("the count went 1723 to 1127", None, True),
+        ("version v2.1.2 was installed", None, True),
+        ("it skips 1.8GB of build output", None, True),
+        ("the count is 1723", None, True),
+        ("the count is 172", None, False),
+    ],
+)
+def test_a_figure_the_source_never_states_unverifies_the_claim(text, quote, kept):
+    text_seen = (
+        "Ruff 2.1.2 is installed. The count went 1723 -> 1127, skipping 1.8 GB. "
+        "A question must be 1-{research.MAX_QUESTION} characters."
+    )
+    claims, unverified, _ = verify(
+        [Draft(text=text, source=1, quote=quote)], [source(text=text_seen)]
+    )
+    assert ([c.text for c in claims] == [text]) is kept
+    assert (unverified == [text]) is not kept
+
+
 def test_confidence_comes_back_as_an_annotation_and_never_reaches_the_claim():
     claims, _, confidence = verify([Draft(text="c", source=1, confidence=0.86)], [source()])
     assert confidence == {claims[0].id: 0.86}

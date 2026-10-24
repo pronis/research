@@ -397,6 +397,32 @@ def clean_links(
     return (existing + new)[:MAX_LINKS]
 
 
+# A word holding a digit: a version, a count, a range, a host name.
+_FIGURE = re.compile(r"[\w.\-]*\d[\w.\-]*")
+# A number with a unit glued on ("1.8gb"), which a source may write apart.
+_WITH_UNIT = re.compile(r"(\d[\d.,]*)[a-z]+")
+
+
+def _unstated_figures(text: str, source_text: str) -> list[str]:
+    """The digit-bearing words of a claim its source never states.
+
+    The quote check reads the quote alone, so a claim can restate a number
+    wrongly ("1-50" for "1-{MAX}") or invent a name ("Ox-07") and still pass.
+    """
+    seen = source_text.lower()
+
+    def states(word: str) -> bool:
+        return re.search(rf"(?<!\d){re.escape(word)}(?!\d)", seen) is not None
+
+    missing = []
+    for word in _FIGURE.findall(text.lower()):
+        word = re.sub(r"^v(?=\d)", "", word.strip(".-_"))
+        unit = _WITH_UNIT.fullmatch(word)
+        if word and not states(word) and not (unit and states(unit.group(1).rstrip(".,"))):
+            missing.append(word)
+    return missing
+
+
 def verify(
     drafts: Sequence[Draft],
     sources: Sequence[FetchedPage],
@@ -407,7 +433,8 @@ def verify(
 
     The grade is recomputed by ``wiki.grade``, so a quote the source does not
     contain lands as ``paraphrased`` and an invented citation lands as
-    unverified — the model's own account of its sourcing decides nothing.
+    unverified — the model's own account of its sourcing decides nothing. A
+    claim naming a figure its source never states lands as unverified too.
     """
     claims: list[Claim] = []
     unverified: list[str] = []
@@ -418,6 +445,9 @@ def verify(
             unverified.append(draft.text)
             continue
         source = sources[index]
+        if _unstated_figures(draft.text, source.text):
+            unverified.append(draft.text)
+            continue
         claim = Claim(
             text=draft.text,
             source_url=source.url,
