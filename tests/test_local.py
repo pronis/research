@@ -106,6 +106,57 @@ def test_docs_match_first_and_cap(tmp_path):
     assert len(local.read_local("docs", QUESTION, max_sources=1, roots=roots)) == 1
 
 
+def test_docs_reads_the_root_docs_folder(tmp_path):
+    page = _write(tmp_path / "docs" / "research.md", "zebrafish ledger escalate\n")
+    pages = local.read_local("docs", QUESTION, max_sources=1, roots={"docs": tmp_path})
+    assert [p.url for p in pages] == [f"file://{page}"]
+
+
+def test_a_focused_page_beats_a_long_one_that_sorts_first(tmp_path):
+    # Live 2026-10-24: every file holding all keywords tied, and the name broke
+    # the tie, so BATCH.md and DECISIONS.md led a question about research runs.
+    _write(tmp_path / "AAA.md", "zebrafish ledger escalate\n" + "unrelated filler words\n" * 3000)
+    focused = _write(tmp_path / "docs" / "zzz.md", "zebrafish ledger escalate\n" * 3 + "short\n")
+    pages = local.read_local("docs", QUESTION, max_sources=2, roots={"docs": tmp_path})
+    assert pages[0].url == f"file://{focused}"
+
+
+def test_a_rare_keyword_outweighs_a_common_one(tmp_path):
+    for n in range(6):
+        _write(tmp_path / "docs" / f"common{n}.md", "ledger ledger\n")
+    rare = _write(tmp_path / "docs" / "rare.md", "zebrafish\n")
+    pages = local.read_local("docs", QUESTION, max_sources=1, roots={"docs": tmp_path})
+    assert pages[0].url == f"file://{rare}"
+
+
+def test_two_words_together_find_the_identifier_they_name(tmp_path):
+    # Live 2026-10-24: "how does the gateway start a research run" ranked
+    # install.sh first; the answer was `research_run`, the two words joined.
+    for n in range(4):
+        _write(tmp_path / "hai-x" / f"other{n}.py", "gateway research start\n" * 3)
+    answer = _write(tmp_path / "hai-x" / "gw.py", "def research_run(gateway):\n    start()\n")
+    question = "how does the gateway start a research run"
+    pages = local.read_local("code", question, max_sources=1, roots={"code": tmp_path})
+    assert pages[0].url == f"file://{answer}"
+
+
+def test_code_searches_sidecars_the_root_ignores(tmp_path, monkeypatch):
+    # hai-os's .gitignore lists every nested repo, and rg obeys it from the root.
+    monkeypatch.setattr(local.shutil, "which", lambda name: "rg" if name == "rg" else None)
+    (tmp_path / ".git").mkdir()
+    _write(tmp_path / ".gitignore", "/hai-x/\n")
+    (tmp_path / "hai-x" / ".git").mkdir(parents=True)
+    page = _write(tmp_path / "hai-x" / "a.py", "zebrafish ledger escalate\n")
+    pages = local.read_local("code", QUESTION, max_sources=3, roots={"code": tmp_path})
+    assert [p.url for p in pages] == [f"file://{page}"]
+
+
+def test_request_words_are_not_keywords():
+    question = "How does the gateway start a research run? Please examine the code and " \
+        "documentation to explain the process."
+    assert local.keywords(question) == ["gateway", "start", "research"]
+
+
 def test_excerpt_is_verbatim_and_centred(tmp_path):
     body = "filler line\n" * 2000 + "the zebrafish ledger sits here\n" + "filler line\n" * 2000
     _write(tmp_path / "hai-memoryfield" / "pages" / "big.md", body)
@@ -142,3 +193,10 @@ def test_readable_refuses_a_symlink_out_of_the_root(tmp_path):
 def test_big_files_are_skipped(tmp_path):
     _write(tmp_path / "hai-memoryfield" / "pages" / "big.md", "zebrafish " * 200_000)
     assert local.read_local("docs", QUESTION, max_sources=3, roots={"docs": tmp_path}) == []
+
+
+def test_code_ranks_source_before_tests(tmp_path):
+    test = _write(tmp_path / "hai-x" / "tests" / "test_a.py", "zebrafish ledger escalate\n" * 5)
+    source = _write(tmp_path / "hai-x" / "src" / "a.py", "zebrafish ledger\n" + "x = 1\n" * 50)
+    pages = local.read_local("code", QUESTION, max_sources=2, roots={"code": tmp_path})
+    assert [p.url for p in pages] == [f"file://{source}", f"file://{test}"]

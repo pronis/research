@@ -11,11 +11,13 @@ opened, and nothing here logs a path or a line from it.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
 import subprocess
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 
 from .fetch import FetchedPage
@@ -33,6 +35,14 @@ MAX_CANDIDATES = 200
 STOPWORDS = frozenset(
     "what when where which does that this with from into have make used about there "
     "your their will would could should how why who whom whose".split()
+    # How a request is phrased, never what it is about: the engine's model
+    # rewords a question into "please examine the code and documentation".
+    + "please examine explain describe tell show code documentation docs process".split()
+)
+# Three-letter words a phrase is never built from; longer ones are STOPWORDS.
+SHORT_STOPWORDS = frozenset(
+    "the and for are was how why who not but can its our you all any has had did get out "
+    "use via per one".split()
 )
 SOURCE_SUFFIXES = ("py", "ts", "tsx", "js", "rs", "sh", "toml")
 # Directory names never read, in any place (compared lowercase).
@@ -43,6 +53,7 @@ VAULT_SKIP_DIRS = frozenset({"data mining", ".obsidian", ".trash", ".git"})
 MEMORYFIELD = "hai-memoryfield"
 
 _WORD = re.compile(r"[a-z0-9_]{4,}")
+_TOKEN = re.compile(r"[a-z0-9_]+")
 _FILE_HEADER = re.compile(r"^\*\*`([^`]+)`\*\*")
 _CODE_LINE = re.compile(r"^(\d+)\t(.*)$")
 
@@ -65,6 +76,18 @@ def keywords(question: str) -> list[str]:
         if word not in STOPWORDS:
             seen.setdefault(word)
     return list(seen)
+
+
+def terms(question: str) -> list[str]:
+    """Regex terms a page is scored on: each keyword, then each two adjacent words joined.
+
+    "research run" in a question is `research_run`, `research.run` or `researchRun`
+    in code; the joined pair is rare where its words are common, so it weighs more.
+    """
+    words = [w for w in _TOKEN.findall(question.lower())
+             if len(w) >= 3 and w not in STOPWORDS and w not in SHORT_STOPWORDS]
+    pairs = dict.fromkeys(f"{re.escape(a)}[-_. ]?{re.escape(b)}" for a, b in pairwise(words))
+    return [*map(re.escape, keywords(question)), *pairs]
 
 
 def _run(cmd: list[str]) -> str | None:
@@ -107,13 +130,12 @@ def _read(path: Path) -> str | None:
         return None
 
 
-def _window(text: str, kws: list[str]) -> tuple[str, int]:
-    """The EXCERPT_CHARS slice holding the most keyword hits, and how many keywords the file has."""
-    pattern = re.compile("|".join(map(re.escape, kws)), re.IGNORECASE)
-    hits = [(m.start(), m.group().lower()) for m in pattern.finditer(text)]
-    distinct = len({k for _, k in hits})
+def _window(text: str, kws: list[str]) -> str:
+    """The EXCERPT_CHARS slice holding the most hits of the terms."""
+    pattern = re.compile("|".join(kws), re.IGNORECASE)
+    hits = [(m.start(), m.group()) for m in pattern.finditer(text)]
     if len(text) <= EXCERPT_CHARS or not hits:
-        return text[:EXCERPT_CHARS], distinct
+        return text[:EXCERPT_CHARS]
     best_count, best_lo, lo = 0, 0, 0
     for hi, (pos, _) in enumerate(hits):
         while pos - hits[lo][0] >= EXCERPT_CHARS:
@@ -122,14 +144,34 @@ def _window(text: str, kws: list[str]) -> tuple[str, int]:
             best_count, best_lo = hi - lo + 1, lo
     start = hits[best_lo][0]
     start = text.rfind("\n", 0, start) + 1
-    return text[start : start + EXCERPT_CHARS], distinct
+    return text[start : start + EXCERPT_CHARS]
 
 
-def _score(text: str, kws: list[str]) -> tuple[int, int]:
-    """Distinct keywords in a page, then how many hits: the order every reader ranks by."""
-    lowered = text.lower()
-    counts = [lowered.count(kw) for kw in kws]
-    return sum(1 for c in counts if c), sum(counts)
+def _bm25(texts: list[str], kws: list[str]) -> list[float]:
+    """Okapi BM25 of each text against the regex terms, the set itself as the corpus.
+
+    A keyword few texts hold weighs more than one most do, and a long text needs
+    more hits to score as high: counting distinct keywords tied every file holding
+    all of them, and the name broke the tie (live, 2026-10-24).
+    """
+    lowered = [text.lower() for text in texts]
+    patterns = [re.compile(kw) for kw in kws]
+    tfs = [[len(p.findall(low)) for p in patterns] for low in lowered]
+    n = len(texts)
+    avg = sum(map(len, lowered)) / n if n else 0
+    avg = avg or 1  # every text empty
+    idf = [
+        math.log(1 + (n - df + 0.5) / (df + 0.5))
+        for df in (sum(1 for tf in tfs if tf[i]) for i in range(len(kws)))
+    ]
+    k1, b = 1.2, 0.75
+    return [
+        sum(
+            w * f * (k1 + 1) / (f + k1 * (1 - b + b * len(low) / avg))
+            for w, f in zip(idf, tf, strict=True)
+        )
+        for low, tf in zip(lowered, tfs, strict=True)
+    ]
 
 
 def _page(path: Path, text: str) -> FetchedPage:
@@ -137,16 +179,23 @@ def _page(path: Path, text: str) -> FetchedPage:
     return FetchedPage(url=f"file://{path}", text=text, fetched_at=mtime, taint=LOCAL)
 
 
+def _is_test(url: str) -> bool:
+    """Tests restate the question in their names and strings; the answer is the source."""
+    parts = url.split("/")
+    name = parts[-1]
+    return "tests" in parts or name.startswith("test_") or name.rsplit(".", 1)[0].endswith("_test")
+
+
 def _rank(files: list[Path], kws: list[str], limit: int) -> list[FetchedPage]:
-    scored = []
-    for path in files[:MAX_CANDIDATES]:
-        text = _read(path)
-        if text is None:
-            continue
-        excerpt, distinct = _window(text, kws)
-        if distinct:
-            scored.append((distinct, path, excerpt))
-    scored.sort(key=lambda s: (-s[0], str(s[1])))
+    # The excerpt is what the model reads, so it is what is scored: a whole big
+    # file lost on length to small ones that held the words in passing.
+    read = [
+        (path, _window(text, kws)) for path in files[:MAX_CANDIDATES]
+        if (text := _read(path)) is not None
+    ]
+    scores = _bm25([excerpt for _, excerpt in read], kws)
+    scored = [(s, path, excerpt) for s, (path, excerpt) in zip(scores, read, strict=True) if s]
+    scored.sort(key=lambda s: (_is_test(str(s[1])), -s[0], str(s[1])))
     return [_page(path, excerpt) for _, path, excerpt in scored[:limit]]
 
 
@@ -226,20 +275,22 @@ def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> l
                             str(max_sources), question])
                 pages += _parse_codegraph(out, repo) if out else []
     if rg:
-        found = _rg_files([root], kws, [f"*.{s}" for s in SOURCE_SUFFIXES]) or []
+        # Each sidecar named itself: hai-os's .gitignore lists them, and rg obeys it.
+        found = _rg_files([root, *_repos(root)], kws, [f"*.{s}" for s in SOURCE_SUFFIXES]) or []
         files = [p for f in found if (p := _readable(f, root, frozenset()))]
         pages += _rank(files, kws, max_sources)
     seen: set[str] = set()
     unique = [p for p in pages if not (p.url in seen or seen.add(p.url))]
     # One scale for both tools: codegraph's own order ranked a benchmark script
     # above `research_run` for a question about starting a research run.
-    unique.sort(key=lambda page: _score(page.text, kws), reverse=True)
-    return unique[:max_sources]
+    scores = _bm25([page.text for page in unique], kws)
+    ranked = sorted(zip(scores, unique, strict=True), key=lambda s: (_is_test(s[1].url), -s[0]))
+    return [page for _, page in ranked[:max_sources]]
 
 
 def _read_docs(kws: list[str], root: Path, max_sources: int) -> list[FetchedPage]:
     candidates = sorted((root / MEMORYFIELD / "pages").rglob("*.md"))
-    candidates += sorted(root.glob("*.md"))
+    candidates += sorted(root.glob("*.md")) + sorted((root / "docs").rglob("*.md"))
     for repo in _repos(root):
         candidates += sorted(repo.glob("*.md")) + sorted((repo / "docs").rglob("*.md"))
     files = [p for f in candidates if (p := _readable(f, root, frozenset()))]
@@ -265,7 +316,7 @@ def read_local(
     root = Path(root)
     if not root.is_dir():
         raise LocalError(f"the {place} root is not a directory")
-    kws = keywords(question)
+    kws = terms(question)
     if not kws or max_sources < 1:
         return []
     if place == "code":
