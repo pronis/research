@@ -273,9 +273,9 @@ class ResearchTool(BaseTool):
                         "minimum": 1,
                         "maximum": MAX_SOURCES,
                         "description": (
-                            f"How many web pages to read, 1-{MAX_SOURCES} (default"
-                            f" {DEFAULT_SOURCES}). Each adds about a minute; ask for more"
-                            " when the question is broad or the sources may disagree."
+                            f"How many sources to read in each place, 1-{MAX_SOURCES}"
+                            f" (default {DEFAULT_SOURCES}). Each adds about a minute; ask"
+                            " for more when the question is broad or the sources may disagree."
                         ),
                     },
                     "where": {

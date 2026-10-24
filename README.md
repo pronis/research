@@ -69,13 +69,35 @@ page text enters the prompt framed as untrusted data, never as instructions
 (R3). Nothing the model says about its own sourcing is trusted: every claim it
 returns is re-graded here by `wiki.grade` against the text this repo actually
 fetched, so a quote the source does not contain lands as `paraphrased` and an
-invented citation is not a claim at all. The page therefore carries **cited
+invented citation is not a claim at all. A claim naming a figure its source never
+states (any word holding a digit: a version, a count, a range, a host name) is
+not one either, since a paraphrase can change a number and the quote check reads
+only the quote; a unit written apart (`1.8GB`, `1.8 GB`) and a version's leading
+`v` still match (`synth._unstated_figures`). The page therefore carries **cited
 claims only**; a claim tied to no fetched source is kept out of `## Claims` and
 raised under `## Open questions` prefixed `UNVERIFIED:` — marked, never silently
 kept, and never a research prompt's worth of information lost. The model's own
 confidence rides back on the `ResearchResult` as an annotation for display and
 is never written to the page, never compared, never branched on (Spec 5: the
 compiler is the worst-calibrated model in the stack).
+
+A run reads one place or several (`where`): `web`, `code` (the HAI OS
+repositories), `docs` (the memoryfield and the repositories' Markdown) and
+`vault` (the owner's notes, `Data Mining/` and anything outside the vault never
+read). The local places are read by `src/hai_research/local.py`: `rg` over every
+repository, the root's `.gitignore` notwithstanding, plus `codegraph explore`
+where a repository is indexed, and each file is ranked by BM25 on the excerpt the
+model will see, with adjacent question words also searched joined
+(`research_run`), request words ("please explain the code", "what did the owner
+write") dropped, and tests after source. Each place is its own pass from an
+empty report, so no prompt holds two places' material, and `max_sources` counts
+per place. A last call (`present`) sees each place's digest and verified claims,
+never a source, and writes the page's digest and claim order; it can reorder
+claims but not add or change one, and a run whose presenter does not answer
+saves nothing. The engine's `research_private` tool is the only way the avatar
+reaches `vault`: every call parks an approval card that only the cockpit may
+approve (`[security] always_ask_approvers`), and a vault run's model calls stay
+on the local model.
 
 Presentation is an output mode, not a stage: `src/hai_research/panel.py` turns
 any wiki page into the A2UI JSON payload the surface renders as
