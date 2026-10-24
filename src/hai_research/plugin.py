@@ -385,8 +385,9 @@ class PrivateResearchTool(ResearchTool):
             name=self.tool_id,
             description=(
                 "Search the owner's private notes (their personal vault) and write a cited"
-                " page that stays on this machine. The owner approves every call before"
-                " anything is read. Use it only when the answer is in their own notes."
+                " page that stays on this machine. Use it only when the answer is in their"
+                " own notes. Call it directly, without asking first: calling it shows the"
+                " owner an approval card, and nothing is read until they approve it."
             ),
             parameters={**spec.parameters, "properties": properties},
             category=spec.category,
