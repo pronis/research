@@ -295,3 +295,10 @@ def test_proxy_chat_asks_the_proxy_to_escalate_only_when_told_to(make_server):
         headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
     assert headers["x-hai-escalate"] == "reason"
     assert headers["x-hai-escalate-reason"] == "research critic"
+
+
+def test_proxy_chat_names_its_lane_as_the_task(make_server):
+    with make_server(ProxyHandler) as base_url:
+        proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
+        headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
+    assert headers["x-hai-task"] == "research"

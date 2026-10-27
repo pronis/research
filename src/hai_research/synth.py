@@ -247,6 +247,8 @@ KIND_HEADER = "x-hai-kind"
 SYNTH_AUDIENCE = "trusted"
 SYNTH_KIND = "research"
 ESCALATE_HEADER = "x-hai-escalate"
+#: hai-context records it on the exchange, so the bar's GPU label names this lane.
+TASK_HEADER = "x-hai-task"
 
 
 def proxy_chat(
@@ -293,6 +295,7 @@ def proxy_chat(
             # (hai-context `identity.py`).
             AUDIENCE_HEADER: SYNTH_AUDIENCE,
             KIND_HEADER: SYNTH_KIND,
+            TASK_HEADER: SYNTH_KIND,
         },
     )
     try:
