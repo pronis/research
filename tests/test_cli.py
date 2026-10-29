@@ -9,6 +9,7 @@ straight through `cmd_ask`'s own `chat`/`search_kwargs` parameters.
 from __future__ import annotations
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
@@ -275,6 +276,11 @@ def test_ask_records_the_run_for_the_ledger_even_when_it_fails(tmp_path, monkeyp
     rows = [json.loads(line) for line in cli.RUNS.read_text().splitlines()]
     assert [r["status"] for r in rows] == ["running", "failed"]
     assert rows[0]["id"] == rows[1]["id"]
+    # A run killed by a signal never writes its closing line; the pid is what
+    # lets the ledger tell that run from one still going.
+    assert rows[0]["pid"] == os.getpid()
+    cmdline = Path(f"/proc/{os.getpid()}/cmdline").read_bytes().decode().rstrip("\0")
+    assert rows[0]["argv"] == cmdline.split("\0")
     assert rows[1]["parent"] == "prospect-1" and rows[1]["seconds"] >= 0
 
 

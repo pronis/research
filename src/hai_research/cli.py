@@ -65,7 +65,9 @@ DRAFT_ESCALATE = "reason"
 
 #: One line per `ask` for the cockpit's run ledger (hai-surface `runs.py` names
 #: this path): `running` when it starts, then `done` or `failed` under the same
-#: id, and `parent` when a background job launched it (`HAI_RUN_PARENT`).
+#: id, and `parent` when a background job launched it (`HAI_RUN_PARENT`). The
+#: `running` line carries `pid` and `argv` (what `/proc` will show), so a run
+#: killed before it closes reads as lost, not running forever.
 RUNS = Path.home() / ".local" / "state" / "hai" / "research" / "runs.jsonl"
 
 
@@ -134,6 +136,8 @@ def cmd_ask(
         "status": "running",
         "question": question.strip()[:120],
         "parent": os.environ.get("HAI_RUN_PARENT"),
+        "pid": os.getpid(),
+        "argv": sys.orig_argv,
     }
     _record_run(row)
     status, sources = "failed", 0
