@@ -45,8 +45,8 @@ so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 
 | seam | direction | contract |
 | --- | --- | --- |
-| web | in | `search.py` (ddgs) and `fetch.py` (trafilatura), both paced by `polite.py`. Every result is stamped `EXTERNAL` at entry (`taint.py`) — web content is exactly as attacker-written as email. Tests run against an in-process fake HTTP server; no test reaches the live web. |
-| web | out | the query and the URL are the only requests this repo opens that `hai-context` never sees. `fence.py` redacts the query and refuses a URL carrying a secret, using a copy of `hai_context.egress.PATTERNS` — that file stays the source of truth, and `tests/test_fence.py` fails when the copies drift. No spend cap and no ledger row on these two: hai-context has no write endpoint for either. |
+| web | in | `search.py` (the owner's SearXNG when `HAI_RESEARCH_SEARXNG_URL` is set, ddgs as the fallback and when it is unset) and `fetch.py` (trafilatura), both paced by `polite.py`. Every result is stamped `EXTERNAL` at entry (`taint.py`) — web content is exactly as attacker-written as email. Tests run against an in-process fake HTTP server; no test reaches the live web. |
+| web | out | the query and the URL are the only requests this repo opens that `hai-context` never sees. `fence.py` redacts the query (before SearXNG and before ddgs alike) and refuses a URL carrying a secret, using a copy of `hai_context.egress.PATTERNS` — that file stays the source of truth, and `tests/test_fence.py` fails when the copies drift. No spend cap and no ledger row on these two: hai-context has no write endpoint for either. |
 | local places | in | `local.py`: `code` (codegraph over indexed repos, `rg` over the rest), `docs` (the memoryfield's pages and the repos' Markdown), `vault` (`rg` over the owner's vault, `HAI_RESEARCH_VAULT`, never `Data Mining/`, `~/whatsapp` or a symlink out of it). Plain code, stamped `LOCAL`. The critic never sees a local place, so no local text reaches the cloud lane. |
 | model | out | `:18701` only. Never a model endpoint directly, so the egress fence and the ledger see every call. |
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |
@@ -87,8 +87,8 @@ dirty-tree check. Closes with `OK: ruff pytest`.
   contract; a fork of it is a rule violation (`hai-os/RULES.md`).
 - A model reached directly instead of through `:18701` — the ledger and the
   egress fence both stop seeing the call.
-- ddgs changing shape, or a single backend proving too thin. SearXNG is the
-  documented upgrade, not built.
+- SearXNG down or answering empty: search quietly falls back to ddgs, so a
+  run still works but on one backend again. ddgs changing shape breaks that fallback.
 - The `EXTERNAL` taint being dropped anywhere between `fetch.py` and a prompt.
 
 ## Decisions

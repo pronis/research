@@ -3,14 +3,16 @@
 HAI OS research and know-how: the local research stack (the web through ddgs search + trafilatura reading, no API keys; the HAI OS code, its docs and the owner's vault through `rg`, codegraph and BM25, one place per pass), the LLM-Wiki knowledge engine (claims with source URL + retrieval date + a mechanical evidence grade, supersession, contradiction detection, lint), the research operator writing cited wiki pages into the KnowledgeStore, and the learn-before-do verdict — task → mechanical capability verdict (can / learn-first / escalate) → learn-first drafts a skill staged behind an approval. The dispatcher that runs the matched skill in a fresh agent lives in hai-os `background/dispatch.py` and reads the verdict through `hai-research verdict`. Contract: Spec 5 in the vault's `HAI OS Fabric Specs.md`; the pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
 
 **Stage 1 — search + read (built)**: `src/hai_research/search.py` queries the
-web via `ddgs` (no API key, no new service), `src/hai_research/fetch.py`
+web through the owner's SearXNG when `HAI_RESEARCH_SEARXNG_URL` names one
+(the same instance the engine's `web_search` uses), falling back to `ddgs`
+(no API key) on any error, timeout or empty answer, and to `ddgs` alone when
+it is unset; `src/hai_research/fetch.py`
 fetches a page and extracts its main text via `trafilatura`. Both are polite
 — a timeout on every request, a minimum interval between requests to the
 same host (`src/hai_research/polite.py`) — and every fetched page and search
 result is stamped `EXTERNAL` at entry (`src/hai_research/taint.py`; R3: web
-content is exactly as attacker-written as email). SearXNG is the documented
-upgrade for engine diversity when a single ddgs backend isn't enough — not
-built in this stage. Tests run against an in-process fake HTTP server; no
+content is exactly as attacker-written as email). Both search upstreams get the
+query only after `fence.redact_outbound`. Tests run against an in-process fake HTTP server; no
 test reaches the live web.
 
 **Stage 2 — the research operator, LLM-Wiki shaped (built)**:

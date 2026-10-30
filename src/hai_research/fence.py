@@ -1,10 +1,12 @@
-"""The egress fence for the two web requests hai-research opens itself.
+"""The egress fence for the web requests hai-research opens itself.
 
 Model calls from this repo go to the context proxy on :18701, and hai-context
 fences them: provenance filter, spend cap, `redact_secrets`, ledger descriptor.
 The search query and the page fetch never pass through that proxy, so nothing
 fenced them at all — and a query the model composed out of the vault or a
-transcript is content, which left this box verbatim.
+transcript is content, which left this box verbatim. The query reaches ddgs and
+the owner's SearXNG (loopback, but it forwards the query to public engines) only
+after `redact_outbound`, whichever answers.
 
 `PATTERNS` below is a **copy** of `hai_context.egress.PATTERNS`, which stays the
 source of truth: fix or add a pattern there first, then mirror it here. It is
