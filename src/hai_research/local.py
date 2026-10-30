@@ -149,6 +149,14 @@ def _window(text: str, kws: list[str]) -> str:
     return text[start : start + EXCERPT_CHARS]
 
 
+def excerpt(text: str, question: str) -> str:
+    """What the model reads of one source: the EXCERPT_CHARS slice holding the most of the
+    question's terms. A web page's opening is its navigation and introduction; the answer
+    usually sits further down."""
+    kws = terms(question)
+    return _window(text, kws) if kws else text[:EXCERPT_CHARS]
+
+
 def _bm25(texts: list[str], kws: list[str]) -> list[float]:
     """Okapi BM25 of each text against the regex terms, the set itself as the corpus.
 

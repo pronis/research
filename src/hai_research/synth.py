@@ -58,7 +58,7 @@ from pathlib import Path
 from typing import Any
 
 from .fetch import FetchedPage, FetchError, fetch_page
-from .local import LOCAL_PLACES, LocalError, read_local
+from .local import LOCAL_PLACES, LocalError, excerpt, read_local
 from .polite import RateLimiter
 from .search import DEFAULT_MAX_RESULTS, SearchResult, web_search
 from .wiki import Claim, Page, Wiki, grade, today
@@ -551,7 +551,7 @@ def build_prompt(
     content = (
         f"QUESTION: {question}\n\nWIKI PAGES: {shown}\n\n"
         f"REPORT SO FAR\n{render_report(digest, claims, sources)}\n\n"
-        f"SOURCE {len(sources)} {page.url}\n<<<\n{page.text[:SOURCE_CHARS]}\n>>>"
+        f"SOURCE {len(sources)} {page.url}\n<<<\n{excerpt(page.text, question)}\n>>>"
     )
     return [
         {"role": "system", "content": SYSTEM_PROMPT},

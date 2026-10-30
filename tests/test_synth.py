@@ -104,6 +104,15 @@ def test_prompt_frames_fetched_pages_as_untrusted_data():
     assert SOURCE_TEXT in messages[1]["content"]
 
 
+def test_a_long_page_is_read_where_the_question_s_terms_are():
+    navigation = "Home\nProducts\nPricing\nAbout us\n" + "Our company story. " * 400
+    answer = "\nThe grant deadline for rural cooperatives is 14 March.\n"
+    page = source(text=navigation + answer + "Footer links. " * 400)
+    content = build_prompt("grant deadline rural cooperatives", [page])[1]["content"]
+    assert "14 March" in content and "Home\nProducts" not in content
+    assert len(content) < SOURCE_CHARS + 1500
+
+
 def cited(text: str) -> Claim:
     return Claim(text=text, source_url=source().url, grade=PARAPHRASED)
 
