@@ -80,6 +80,7 @@ def test_fetch_page_refuses_a_scheme_other_than_http(url):
         "http://10.0.0.5/x",
         "http://192.168.1.1/x",
         "http://[::1]/x",
+        "http://100.64.0.1/x",  # Tailscale CGNAT: neither private nor global to Python
     ],
 )
 def test_fetch_page_refuses_loopback_link_local_and_private_hosts(url, monkeypatch):

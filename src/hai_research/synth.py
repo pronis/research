@@ -52,7 +52,7 @@ import os
 import re
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -168,6 +168,29 @@ PRESENT_PROMPT = (
     "order lists the claim ids most useful to the question first. "
     "Use only ids you were given; you cannot add or reword a claim."
 )
+#: Added only when a place was read under several angles, so a normal run's prompt
+#: is the one it always had.
+PRESENT_ANGLES = (
+    " A place may have been read under several ANGLEs (sub-questions of the QUESTION):"
+    " merge them into one answer to the QUESTION, not one answer per angle."
+)
+
+NORMAL, EXTENDED = "normal", "extended"
+DEPTHS = (NORMAL, EXTENDED)
+DEPTH_ENV = "HAI_RESEARCH_DEPTH"
+DEFAULT_DEPTH = NORMAL
+MAX_ANGLES = 4
+# An angle is a search query; a paragraph from the model is not one.
+ANGLE_CHARS = 200
+ANGLES_PROMPT = (
+    "You split a research question into 2 to 4 sub-questions, each an angle that a "
+    "separate web search would cover. Pick the angles that fit the question: "
+    "definitions and background, the current state and the numbers, opposing views "
+    "or limits, the practical how-to. Each sub-question must stand alone as a search "
+    "query, differ from the others, and be in the language of the question.\n"
+    "Reply with one JSON object, no prose, no code fence:\n"
+    '{"angles": ["sub-question", ...]}'
+)
 
 
 class SynthError(Exception):
@@ -206,6 +229,10 @@ class ResearchResult:
     selection: str = "fixed"
     skipped: dict[str, str] = field(default_factory=dict)
     stopped: dict[str, int] = field(default_factory=dict)
+    # The depth that ran and, for ``extended``, the sub-questions the web was read
+    # under (just the question when the model gave none usable).
+    depth: str = "normal"
+    angles: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -224,6 +251,8 @@ class PlaceReport:
     # Sources in a row, up to now, that added no new verified claim.
     quiet: int = 0
     stopped: bool = False
+    # The sub-question an extended run read this web pass under.
+    angle: str | None = None
 
 
 # --- the context proxy is the only way to a model -----------------------------
@@ -261,12 +290,35 @@ SYNTH_KIND = "research"
 ESCALATE_HEADER = "x-hai-escalate"
 #: hai-context records it on the exchange, so the bar's GPU label names this lane.
 TASK_HEADER = "x-hai-task"
+#: Where the proxy is, and extra request headers as a JSON object, both read when
+#: called: a run lent to a guest points at the guest door with the guest's login.
+PROXY_ENV = "HAI_RESEARCH_PROXY"
+HEADERS_ENV = "HAI_RESEARCH_HEADERS"
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _extra_headers() -> dict[str, str]:
+    """``HAI_RESEARCH_HEADERS``; a bad value is named, never echoed (it holds a login)."""
+    raw = os.environ.get(HEADERS_ENV)
+    if raw is None or not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    if (
+        not isinstance(data, dict)
+        or not all(isinstance(k, str) and isinstance(v, str) for k, v in data.items())
+        or any(_CONTROL.search(k) or _CONTROL.search(v) for k, v in data.items())
+    ):
+        raise SynthError(f"{HEADERS_ENV} must be a JSON object of text to text")
+    return data
 
 
 def proxy_chat(
     messages: list[dict[str, str]],
     *,
-    base_url: str = DEFAULT_PROXY,
+    base_url: str | None = None,
     model: str = DEFAULT_MODEL,
     token: str | None = None,
     timeout: float = DEFAULT_TIMEOUT,
@@ -278,6 +330,7 @@ def proxy_chat(
     ``escalate`` is a hai-context purpose (``reason``, ``cheap``): the proxy routes
     the call to that pinned cloud model instead of the local one, under its caps.
     """
+    base_url = base_url or os.environ.get(PROXY_ENV) or DEFAULT_PROXY
     # Nemotron's chat template thinks by default, and it sometimes writes the whole
     # answer inside the unclosed think block: `content` comes back "" with the JSON
     # in `reasoning_content` (seen 2026-09-15). Every caller here wants bare JSON.
@@ -294,21 +347,24 @@ def proxy_chat(
         if escalate
         else {}
     )
+    fixed = {
+        **escalation,
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token if token is not None else read_token()}",
+        # This lane sends its own system prompt and never runs an agent
+        # loop, so the owner's constitution reaches it only here: the proxy
+        # composes the trusted reader's research sections and prepends them
+        # (hai-context `identity.py`).
+        AUDIENCE_HEADER: SYNTH_AUDIENCE,
+        KIND_HEADER: SYNTH_KIND,
+        TASK_HEADER: SYNTH_KIND,
+    }
+    # Under the lane's own headers: the environment adds a login, it cannot swap
+    # the token, the audience or the escalation. Case-folded, as HTTP names are.
+    taken = {name.lower() for name in fixed}
+    extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
     request = urllib.request.Request(
-        f"{base_url.rstrip('/')}/v1/chat/completions",
-        data=body,
-        headers={
-            **escalation,
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token if token is not None else read_token()}",
-            # This lane sends its own system prompt and never runs an agent
-            # loop, so the owner's constitution reaches it only here: the proxy
-            # composes the trusted reader's research sections and prepends them
-            # (hai-context `identity.py`).
-            AUDIENCE_HEADER: SYNTH_AUDIENCE,
-            KIND_HEADER: SYNTH_KIND,
-            TASK_HEADER: SYNTH_KIND,
-        },
+        f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
@@ -581,8 +637,13 @@ def _web_sources(
     limiter: RateLimiter | None,
     critic: bool,
     critic_chat: ChatFn | None,
+    skip: Collection[str] = (),
 ) -> tuple[Iterator[FetchedPage], dict[str, str], str | None]:
-    """The web's pages in reading order, the critic's reasons, and its error if any."""
+    """The web's pages in reading order, the critic's reasons, and its error if any.
+
+    ``skip`` holds URLs an earlier pass read: dropped before the critic and the
+    reading, so no model call is spent on a page twice.
+    """
     # Twice the pages wanted, so a few that will not read still leave enough.
     wanted = (
         min(CRITIC_MAX_RESULTS, CRITIC_POOL * max_sources)
@@ -590,6 +651,7 @@ def _web_sources(
         else max(DEFAULT_MAX_RESULTS, 2 * max_sources)
     )
     results = web_search(question, **{"max_results": wanted, **(search_kwargs or {})})
+    results = [r for r in results if r.url not in skip]
     reasons: dict[str, str] = {}
     critic_error: str | None = None
     if critic and results:
@@ -680,7 +742,10 @@ def present_prompt(
     ids: dict[str, Claim] = {}
     blocks = []
     for report in reports:
-        text = f"PLACE {report.place} ({PLACE_NAMES[report.place]})\nDIGEST: {report.digest}"
+        angle = f"\nANGLE: {report.angle}" if report.angle else ""
+        text = (
+            f"PLACE {report.place} ({PLACE_NAMES[report.place]}){angle}\nDIGEST: {report.digest}"
+        )
         hidden = 0
         for claim in report.claims:
             claim_id = f"c{len(ids) + 1}"
@@ -694,8 +759,9 @@ def present_prompt(
             text += f"\n[... {hidden} more claims kept, not shown]"
         blocks.append(f"<<<\n{text}\n>>>")
     content = f"QUESTION: {question}\n\n" + "\n\n".join(blocks)
+    system = PRESENT_PROMPT + (PRESENT_ANGLES if any(r.angle for r in reports) else "")
     messages = [
-        {"role": "system", "content": PRESENT_PROMPT},
+        {"role": "system", "content": system},
         {"role": "user", "content": content},
     ]
     return messages, ids
@@ -853,6 +919,38 @@ def resolve_selection(selection: str | Selection | None = None) -> Selection:
     return SELECTIONS[name]
 
 
+def resolve_depth(depth: str | None = None) -> str:
+    """``normal`` or ``extended``; None reads ``HAI_RESEARCH_DEPTH`` (default normal)."""
+    chosen = depth or os.environ.get(DEPTH_ENV) or DEFAULT_DEPTH
+    if chosen not in DEPTHS:
+        raise SynthError(f"depth must be one of {', '.join(DEPTHS)}, got {chosen!r}")
+    return chosen
+
+
+def split_angles(question: str, chat: ChatFn) -> list[str]:
+    """The sub-questions an extended run reads the web under, 1 to ``MAX_ANGLES``.
+
+    A reply that is not JSON or holds no usable text falls back to the question
+    itself: the run is then a normal one, never a failed one.
+    """
+    reply = chat(
+        [
+            {"role": "system", "content": ANGLES_PROMPT},
+            {"role": "user", "content": f"QUESTION: {question}"},
+        ]
+    )
+    try:
+        data = _first_json(reply)
+    except ValueError:
+        return [question]
+    items = data.get("angles") if isinstance(data, dict) else data
+    angles: dict[str, str] = {}
+    for item in items if isinstance(items, list) else []:
+        if isinstance(item, str) and (text := " ".join(item.split())[:ANGLE_CHARS]):
+            angles.setdefault(_same_text(text), text)
+    return list(angles.values())[:MAX_ANGLES] or [question]
+
+
 def research(
     question: str,
     *,
@@ -871,6 +969,7 @@ def research(
     where: Sequence[str] | None = None,
     local_roots: dict[str, Path] | None = None,
     selection: str | Selection | None = None,
+    depth: str | None = None,
 ) -> ResearchResult:
     """The places ``selection`` keeps from ``where``, one after the other, then the presenter.
 
@@ -885,10 +984,15 @@ def research(
     model ranks the web's search results before any page is read, and that rank
     (not the search engine's) orders the reading and sets each source's
     authority. The critic sees the web only: a local place never leaves the box.
+
+    ``depth`` is ``normal`` or ``extended`` (None reads ``HAI_RESEARCH_DEPTH``). Extended
+    asks the model for sub-questions first and reads the web once under each, skipping a
+    page an earlier angle read; local places still read the question once.
     """
     if not 1 <= max_sources <= MAX_SOURCES:
         raise SynthError(f"max_sources must be 1-{MAX_SOURCES}, got {max_sources}")
     chosen = resolve_selection(selection)
+    depth = resolve_depth(depth)
     where_given = where is not None
     where = list(dict.fromkeys(chosen.default_where() if where is None else where))
     if not where or any(place not in PLACES for place in where):
@@ -900,28 +1004,39 @@ def research(
     place_errors: dict[str, str] = {}
     reports: list[PlaceReport] = []
     run_places, skipped = chosen.places(question, where, where_given, local_roots)
+    angles = split_angles(question, chat) if depth == EXTENDED and WEB in run_places else []
+    read_urls: set[str] = set()
     for place in run_places:
-        if place == WEB:
-            pages, reasons, critic_error = _web_sources(
-                question,
-                max_sources=max_sources,
-                search_kwargs=search_kwargs,
-                limiter=limiter,
-                critic=critic,
-                critic_chat=critic_chat,
-            )
-        else:
-            try:
-                pages = read_local(place, question, max_sources=max_sources, roots=local_roots)
-            except LocalError as exc:
-                place_errors[place] = str(exc)  # the other places still run
-                continue
-        reports.append(
-            _place_run(
-                question, place, pages, max_sources=max_sources, chat=chat,
+        # (what this pass asks, the angle it is labelled with)
+        passes = [(angle, angle) for angle in angles] if place == WEB and angles else [
+            (question, None)
+        ]
+        for ask, angle in passes:
+            if place == WEB:
+                pages, pass_reasons, pass_error = _web_sources(
+                    ask,
+                    max_sources=max_sources,
+                    search_kwargs=search_kwargs,
+                    limiter=limiter,
+                    critic=critic,
+                    critic_chat=critic_chat,
+                    skip=read_urls,
+                )
+                reasons.update(pass_reasons)
+                critic_error = critic_error or pass_error
+            else:
+                try:
+                    pages = read_local(place, ask, max_sources=max_sources, roots=local_roots)
+                except LocalError as exc:
+                    place_errors[place] = str(exc)  # the other places still run
+                    continue
+            report = _place_run(
+                ask, place, pages, max_sources=max_sources, chat=chat,
                 wiki_pages=wiki_pages, stop=chosen.stop,
             )
-        )
+            report.angle = angle
+            read_urls.update(source.url for source in report.sources)
+            reports.append(report)
     if not any(report.sources for report in reports):
         detail = "".join(f"; {place}: {error}" for place, error in place_errors.items())
         raise SynthError(f"nothing readable was found for {question!r}{detail}")
@@ -975,5 +1090,11 @@ def research(
         place_errors=place_errors,
         selection=chosen.name,
         skipped=skipped,
-        stopped={r.place: len(r.sources) for r in reports if r.stopped},
+        stopped={
+            r.place if r.angle is None else f"{r.place} ({r.angle})": len(r.sources)
+            for r in reports
+            if r.stopped
+        },
+        depth=depth,
+        angles=angles,
     )

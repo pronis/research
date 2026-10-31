@@ -92,6 +92,46 @@ def test_proxy_chat_raises_a_synth_error_when_the_model_gives_no_answer(make_ser
         proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
 
 
+def test_proxy_chat_reads_the_proxy_from_the_environment_and_an_argument_wins(
+    make_server, monkeypatch
+):
+    monkeypatch.setenv("HAI_RESEARCH_PROXY", "http://127.0.0.1:1")
+    with make_server(ProxyHandler) as base_url:
+        with pytest.raises(SynthError, match="127.0.0.1:1"):
+            proxy_chat([{"role": "user", "content": "hi"}], token="local-secret")
+        monkeypatch.setenv("HAI_RESEARCH_PROXY", base_url)
+        proxy_chat([{"role": "user", "content": "hi"}], token="local-secret")
+        monkeypatch.setenv("HAI_RESEARCH_PROXY", "http://127.0.0.1:1")
+        proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
+
+
+def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_server, monkeypatch):
+    monkeypatch.setenv(
+        "HAI_RESEARCH_HEADERS",
+        json.dumps({
+            "X-Guest-Login": "g-1", "authorization": "Bearer stolen",
+            "content-type": "text/plain", "X-HAI-Audience": "owner",
+        }),
+    )
+    with make_server(ProxyHandler) as base_url:
+        proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
+    sent = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
+    assert sent["x-guest-login"] == "g-1"
+    assert sent["authorization"] == "Bearer local-secret"
+    assert sent["content-type"] == "application/json"
+    assert sent["x-hai-audience"] == "trusted"
+
+
+@pytest.mark.parametrize(
+    "bad", ["not json", "[1]", '{"a": 1}', '{"a": "b\\r\\nX: y"}', '{"a\\n": "b"}']
+)
+def test_a_malformed_headers_variable_is_named_and_never_echoed(bad, monkeypatch):
+    monkeypatch.setenv("HAI_RESEARCH_HEADERS", bad)
+    with pytest.raises(SynthError, match="HAI_RESEARCH_HEADERS") as err:
+        proxy_chat([{"role": "user", "content": "hi"}], token="t")
+    assert bad not in str(err.value)
+
+
 def test_the_default_model_endpoint_is_the_context_proxy():
     assert DEFAULT_PROXY.endswith(":18701")
 

@@ -33,10 +33,12 @@ class Spy:
         self.sources: list[int] = []
         self.where: list[tuple[str, ...]] = []
         self.selection: list[str | None] = []
+        self.depth: list[str | None] = []
         self.error = error
 
     def __call__(
-        self, question: str, sources: int, where: tuple[str, ...], selection: str | None = None
+        self, question: str, sources: int, where: tuple[str, ...], selection: str | None = None,
+        depth: str | None = None,
     ) -> str:
         if self.error:
             raise ResearchToolError(self.error)
@@ -44,6 +46,7 @@ class Spy:
         self.sources.append(sources)
         self.where.append(where)
         self.selection.append(selection)
+        self.depth.append(depth)
         return question
 
 
@@ -258,6 +261,7 @@ def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
     assert plugin.MAX_QUESTION_CHARS == cli.MAX_QUESTION_CHARS
     assert plugin.DEFAULT_SOURCES == synth.DEFAULT_MAX_SOURCES
     assert plugin.SELECTIONS == tuple(synth.SELECTIONS)
+    assert plugin.DEPTHS == synth.DEPTHS
     assert plugin.MAX_SOURCES == synth.MAX_SOURCES
     assert (*plugin.OPEN_PLACES, plugin.VAULT) == synth.PLACES
     assert plugin.DEFAULT_WIKI == cli.DEFAULT_WIKI
@@ -328,3 +332,56 @@ def test_selection_setting_names_match_synth():
 
     assert plugin.SELECTION_ENV == synth.SELECTION_ENV
     assert plugin.DEFAULT_SELECTION == synth.DEFAULT_SELECTION
+
+
+def test_depth_is_optional_validated_and_sent_only_when_given(tool):
+    question = "what changed in the caddy reverse proxy config"
+    spec = ToolRegistry.create("research").spec
+    assert spec.parameters["properties"]["depth"]["enum"] == list(plugin.DEPTHS)
+    assert "depth" not in spec.parameters["required"]
+    assert "depth" not in PrivateResearchTool().spec.parameters["properties"]
+    spy = Spy()
+    assert tool(spy).execute(question=question).success
+    assert tool(spy).execute(question=question, depth="extended").success
+    assert tool(spy).execute(question=question, depth="normal", where=["code"]).success
+    assert spy.depth == [None, "extended", "normal"]
+    for bad in ("deep", "", 2):
+        result = tool(spy).execute(question=question, depth=bad)
+        assert not result.success and "depth must be one of" in result.content
+    assert len(spy.questions) == 3
+
+
+def test_a_transport_written_before_depth_still_fits(tool):
+    calls = []
+
+    def old(question, sources, where, selection=None):
+        calls.append((question, selection))
+        return question
+
+    assert tool(old).execute(question="what changed in the caddy proxy config").success
+    assert len(calls) == 1
+
+
+def test_start_run_sends_depth_only_when_given(monkeypatch):
+    sent = []
+
+    class Socket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def send(self, data):
+            sent.append(json.loads(data))
+
+        def recv(self, timeout=None):
+            return json.dumps({"name": "research.started", "value": {"question": "q"}})
+
+    import websockets.sync.client as client
+
+    monkeypatch.setattr(client, "connect", lambda *a, **k: Socket())
+    monkeypatch.setattr(plugin, "read_token", lambda principal: "t")
+    start_run("q", 3, ("web",))
+    start_run("q", 3, ("web",), None, "extended")
+    assert "depth" not in sent[0] and sent[1]["depth"] == "extended"

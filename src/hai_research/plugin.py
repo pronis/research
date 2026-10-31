@@ -67,6 +67,8 @@ SELECTIONS = ("fixed", "evidence")
 #: `synth.SELECTION_ENV` and `synth.DEFAULT_SELECTION`.
 SELECTION_ENV = "HAI_RESEARCH_SELECTION"
 DEFAULT_SELECTION = "evidence"
+#: `synth.DEPTHS`: one pass per place, or the web read once per angle of the question.
+DEPTHS = ("normal", "extended")
 VAULT = "vault"
 #: `cli.DEFAULT_WIKI`, resolved from this file rather than from cli.py's
 #: REPO_ROOT — both sit one directory apart inside the same package.
@@ -192,6 +194,7 @@ def start_run(
     sources: int = DEFAULT_SOURCES,
     where: tuple[str, ...] | None = OPEN_PLACES,
     selection: str | None = None,
+    depth: str | None = None,
     *,
     url: str = DEFAULT_SURFACE,
     timeout: float = HANDSHAKE_S,
@@ -221,6 +224,8 @@ def start_run(
                 message["where"] = list(where)
             if selection:
                 message["selection"] = selection
+            if depth:
+                message["depth"] = depth
             socket.send(json.dumps(message))
             while True:
                 reply = frame_reply(socket.recv(timeout=timeout))
@@ -310,6 +315,16 @@ class ResearchTool(BaseTool):
                             " `where`, all `sources` sources each."
                         ),
                     },
+                    "depth": {
+                        "type": "string",
+                        "enum": list(DEPTHS),
+                        "description": (
+                            "How wide the web is read (default normal). extended: splits the"
+                            " question into angles and reads the web once per angle, several"
+                            " times slower. Use it for broad questions or when the user asks"
+                            " for deep or thorough research."
+                        ),
+                    },
                 },
                 "required": ["question"],
             },
@@ -333,6 +348,9 @@ class ResearchTool(BaseTool):
         selection = params.get("selection") or os.environ.get(SELECTION_ENV) or DEFAULT_SELECTION
         if selection not in SELECTIONS:
             return self._fail(f"selection must be one of {', '.join(SELECTIONS)}")
+        depth = params.get("depth")
+        if depth is not None and depth not in DEPTHS:
+            return self._fail(f"depth must be one of {', '.join(DEPTHS)}")
         raw_where = params.get("where")
         where: tuple[str, ...] | None
         if raw_where is None:
@@ -348,7 +366,7 @@ class ResearchTool(BaseTool):
             return self._fail(f"where must list places among {', '.join(OPEN_PLACES)}")
         # The skill verdict weighs a web run's cost; a local-only run never pays it.
         if where is not None and "web" not in where:
-            return self._started(question, sources, where, "no web run", selection)
+            return self._started(question, sources, where, "no web run", selection, depth)
 
         decision = capability(
             question,
@@ -368,15 +386,15 @@ class ResearchTool(BaseTool):
                     success=True,
                 )
         verdict = decision.verdict.value if decision is not None else "no library"
-        return self._started(question, sources, where, f"verdict: {verdict}", selection)
+        return self._started(question, sources, where, f"verdict: {verdict}", selection, depth)
 
     def _started(
         self, question: str, sources: int, where: tuple[str, ...] | None, note: str,
-        selection: str | None = None,
+        selection: str | None = None, depth: str | None = None,
     ) -> ToolResult:
         try:
             # Keyword only when asked, so a transport written before it still fits.
-            extra = {"selection": selection} if selection else {}
+            extra = {k: v for k, v in (("selection", selection), ("depth", depth)) if v}
             self._start(question, sources, where, **extra)
         except ResearchToolError as exc:
             return self._fail(str(exc))
@@ -411,7 +429,7 @@ class PrivateResearchTool(ResearchTool):
         spec = super().spec
         properties = {
             k: v for k, v in spec.parameters["properties"].items()
-            if k not in ("where", "selection")
+            if k not in ("where", "selection", "depth")
         }
         return ToolSpec(
             name=self.tool_id,

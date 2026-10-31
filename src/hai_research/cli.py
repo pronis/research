@@ -36,6 +36,7 @@ from .review import ReviewDir
 from .synth import (
     DEFAULT_MAX_SOURCES,
     DEFAULT_WHERE,
+    DEPTHS,
     MAX_SOURCES,
     PLACES,
     SELECTIONS,
@@ -43,7 +44,7 @@ from .synth import (
     proxy_chat,
     research,
 )
-from .wiki import PARAPHRASED, QUOTED, Wiki, parse
+from .wiki import PARAPHRASED, QUOTED, Wiki, parse, render
 
 # `hai-research/src/hai_research/cli.py` -> `hai-research`. Resolved from this
 # file rather than `Path.cwd()` because the gateway that spawns this CLI runs
@@ -112,7 +113,7 @@ def cmd_show(wiki: Wiki, slug: str) -> dict[str, Any]:
 
 
 def cmd_ask(
-    wiki: Wiki,
+    wiki: Wiki | None,
     question: str,
     *,
     max_sources: int = DEFAULT_MAX_SOURCES,
@@ -123,6 +124,7 @@ def cmd_ask(
     where: Sequence[str] | None = None,
     local_roots: dict[str, Path] | None = None,
     selection: str | None = None,
+    depth: str | None = None,
 ) -> dict[str, Any]:
     """Run Stage 3 and commit the page it writes. ``chat``/``search_kwargs``
 
@@ -130,25 +132,32 @@ def cmd_ask(
     through unchanged so tests can drive this with the fake-web and
     scripted-model seams the rest of this repo's tests use, never a second
     set of fakes.
+
+    ``wiki=None`` is ``--no-save``: nothing is written or committed, and the run
+    record keeps neither the question nor an argv holding it, because the asker
+    may be a guest whose words belong to no ledger.
     """
     started = datetime.now(UTC)
+    argv = sys.orig_argv if wiki is not None else [
+        "<question>" if a.strip() == question.strip() else a for a in sys.orig_argv
+    ]
     row = {
         "id": uuid.uuid4().hex[:12],
         "at": started.isoformat(),
         "status": "running",
-        "question": question.strip()[:120],
+        "question": question.strip()[:120] if wiki is not None else None,
         "parent": os.environ.get("HAI_RUN_PARENT"),
         "pid": os.getpid(),
-        "argv": sys.orig_argv,
+        "argv": argv,
     }
     _record_run(row)
     status, sources, picked = "failed", 0, {}
     try:
         result = _ask(wiki, question, max_sources=max_sources, chat=chat,
                       search_kwargs=search_kwargs, critic=critic, critic_chat=critic_chat,
-                      where=where, local_roots=local_roots, selection=selection)
+                      where=where, local_roots=local_roots, selection=selection, depth=depth)
         status, sources = "done", len(result["sources"])
-        picked = {k: result[k] for k in ("selection", "where", "skipped", "stopped")}
+        picked = {k: result[k] for k in ("selection", "where", "skipped", "stopped", "depth")}
         return result
     finally:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
@@ -156,7 +165,7 @@ def cmd_ask(
 
 
 def _ask(
-    wiki: Wiki,
+    wiki: Wiki | None,
     question: str,
     *,
     max_sources: int,
@@ -167,6 +176,7 @@ def _ask(
     where: Sequence[str] | None,
     local_roots: dict[str, Path] | None,
     selection: str | None,
+    depth: str | None,
 ) -> dict[str, Any]:
     question = question.strip()
     if not question:
@@ -176,23 +186,29 @@ def _ask(
     result = research(
         question, wiki=wiki, max_sources=max_sources, chat=chat, search_kwargs=search_kwargs,
         critic=critic, critic_chat=critic_chat, where=where, local_roots=local_roots,
-        selection=selection,
+        selection=selection, depth=depth,
     )
     slug = result.page.slug
-    markdown = wiki.path(slug).read_text()
+    markdown = render(result.page) if wiki is None else wiki.path(slug).read_text()
     # The same bytes `Wiki.save` just wrote, committed at the path it wrote them
     # to: `ReviewDir` rooted one level up with the wiki's own directory name as
     # the kind resolves to `Wiki.path(slug)` exactly. Writing them again is a
     # no-op the git add then picks up, and no second copy of the page exists.
-    ReviewDir(wiki.root.parent).write(
-        wiki.root.name, f"{slug}.md", markdown, note=f"ask: {question}"
-    )
+    if wiki is not None:
+        ReviewDir(wiki.root.parent).write(
+            wiki.root.name, f"{slug}.md", markdown, note=f"ask: {question}"
+        )
     return {
         "slug": slug,
         "title": result.page.title,
         "updated": result.page.updated,
         "panel": panel(result.page, confidence=result.confidence),
         "markdown": markdown,
+        # For a caller that builds its own short answer and should not parse the markdown.
+        "digest": result.page.digest,
+        "claims": [
+            {"text": c.text, "url": c.source_url, "quote": c.quote} for c in result.page.claims
+        ],
         "sources": [
             {"url": source.url, "authority": authority, "why": result.reasons.get(source.url, "")}
             for source, authority in zip(result.sources, result.authority, strict=True)
@@ -204,6 +220,8 @@ def _ask(
         "selection": result.selection,
         "skipped": result.skipped,
         "stopped": result.stopped,
+        "depth": result.depth,
+        "angles": result.angles,
     }
 
 
@@ -252,6 +270,19 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help=f"comma-separated places to look, one pass each: {','.join(PLACES)}"
         f" (default {','.join(DEFAULT_WHERE)}; named places are never skipped)",
+    )
+    ask.add_argument(
+        "--depth",
+        choices=list(DEPTHS),
+        default=None,
+        help="normal: one pass per place. extended: split the question into angles and read"
+        " the web once per angle, for broad questions (default: HAI_RESEARCH_DEPTH, else normal)",
+    )
+    ask.add_argument(
+        "--no-save",
+        action="store_true",
+        help="write and commit nothing and keep no question in the run record; the answer is"
+        " only the JSON on stdout",
     )
     ask.add_argument(
         "--selection",
@@ -403,7 +434,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "verdict":
             print(json.dumps(cmd_verdict(args, wiki_root)))
             return 0
-        wiki = Wiki(wiki_root)
+        # No Wiki object for a no-save ask: its constructor makes the directory.
+        wiki = None if args.command == "ask" and args.no_save else Wiki(wiki_root)
         if args.command == "list":
             result = cmd_list(wiki)
         elif args.command == "show":
@@ -411,7 +443,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = cmd_ask(
                 wiki, args.question, max_sources=args.max_sources, critic=args.critic,
-                where=args.where, selection=args.selection,
+                where=args.where, selection=args.selection, depth=args.depth,
             )
     except Exception as exc:  # noqa: BLE001 - the contract: any failure is
         # {"error": ...} on stdout, never a traceback; the gateway on the

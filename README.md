@@ -112,6 +112,27 @@ reaches `vault`: every call parks an approval card that only the cockpit may
 approve (`[security] always_ask_approvers`), and a vault run's model calls stay
 on the local model.
 
+**Depth.** `normal` is the run above. `extended` (`ask --depth extended`,
+`HAI_RESEARCH_DEPTH`, the engine tool's `depth`) is for broad questions: first one
+model call splits the question into two to four angles (background, the current
+numbers, limits and opposing views, the practical how-to, whichever fit; none
+usable and the question stands as the one angle), then the web is searched and
+read once per angle, each up to `max_sources` pages, a page an earlier angle read
+skipped before any model call is spent on it, and the critic, when on, ranks each
+angle's results. Local places still read the question once. The presenter sees
+every report labelled with its angle and merges them into one answer to the
+original question, so a run takes roughly as many times longer as it has angles.
+The result and the run record carry `depth` and `angles`. `ask --no-save` runs
+without a wiki: nothing is written or committed, the run record keeps no question
+text, and the JSON (the same shape, with `markdown` rendered in memory) is the
+only output. Every `ask` also returns the page's `digest` and its `claims` as
+`{text, url, quote}`, so a caller can build a short answer without parsing the
+page. `HAI_RESEARCH_PROXY` points the model calls at another endpoint and
+`HAI_RESEARCH_HEADERS` (a JSON object of text to text) adds request headers, for a
+run lent to a guest through a door; neither can replace the lane's own token,
+content type or audience headers. The page fetcher refuses every non-global
+address, the tailnet's `100.64.0.0/10` included.
+
 Presentation is an output mode, not a stage: `src/hai_research/panel.py` turns
 any wiki page into the A2UI JSON payload the surface renders as
 `CUSTOM {name:"a2ui.panel"}` (Spec 1) — a heading, the digest, one `claim` per

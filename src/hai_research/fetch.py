@@ -50,7 +50,9 @@ def _check_public(url: str) -> None:
         ip = ipaddress.ip_address(info[4][0].split("%")[0])
         if ALLOW_LOOPBACK and ip.is_loopback:
             continue
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+        # `is_global`, not a list of bad ranges: Tailscale's 100.64.0.0/10 is neither
+        # private nor global to Python, and a page URL must not reach the owner's tailnet.
+        if not ip.is_global:
             raise FetchError(
                 f"refusing to fetch {parts.netloc}: it resolves to a non-public address"
             )
