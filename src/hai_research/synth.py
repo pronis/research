@@ -146,6 +146,9 @@ SYSTEM_PROMPT = (
 WEB = "web"
 PLACES = (WEB, *LOCAL_PLACES)
 DEFAULT_WHERE = (WEB,)
+#: What ``evidence`` weighs when the caller names no place: the engine tool's open
+#: places (the vault needs its own principal, so only a caller that names it reads it).
+EVIDENCE_WHERE = (WEB, "code", "docs")
 #: How the presenter is told what each place is.
 PLACE_NAMES = {
     WEB: "the web",
@@ -827,12 +830,16 @@ class Selection:
     name: str
     places: PlacesFn
     stop: StopFn
+    #: The places a run starts from when the caller names none, read when called.
+    default_where: Callable[[], Sequence[str]] = lambda: DEFAULT_WHERE
 
 
 #: A third selection is one more entry here; ``research()`` is not touched.
 SELECTIONS: dict[str, Selection] = {
     "fixed": Selection("fixed", _fixed_places, _fixed_stop),
-    "evidence": Selection("evidence", _evidence_places, _evidence_stop),
+    "evidence": Selection(
+        "evidence", _evidence_places, _evidence_stop, lambda: EVIDENCE_WHERE
+    ),
 }
 
 
@@ -867,7 +874,8 @@ def research(
 ) -> ResearchResult:
     """The places ``selection`` keeps from ``where``, one after the other, then the presenter.
 
-    ``where=None`` means the caller did not choose: ``DEFAULT_WHERE`` is read, and a
+    ``where=None`` means the caller did not choose: the selection's ``default_where``
+    is read (``fixed``: ``DEFAULT_WHERE``; ``evidence``: ``EVIDENCE_WHERE``), and a
     selection may drop places from it. A ``where`` that is given is the caller's choice.
     ``selection`` is a name in ``SELECTIONS`` or a ``Selection``; None reads
     ``HAI_RESEARCH_SELECTION`` (default ``evidence``).
@@ -882,7 +890,7 @@ def research(
         raise SynthError(f"max_sources must be 1-{MAX_SOURCES}, got {max_sources}")
     chosen = resolve_selection(selection)
     where_given = where is not None
-    where = list(dict.fromkeys(DEFAULT_WHERE if where is None else where))
+    where = list(dict.fromkeys(chosen.default_where() if where is None else where))
     if not where or any(place not in PLACES for place in where):
         raise SynthError(f"where must name places among {', '.join(PLACES)}, got {where}")
     slug = slug or _slugify(question)

@@ -81,13 +81,15 @@ def test_a_covered_question_answers_can_without_a_run(tool, tmp_path: Path):
     assert any(o.startswith("wiki_rows=") for o in row["observables"])
 
 
-def test_an_uncovered_question_starts_one_background_run(tool, tmp_path: Path):
+def test_an_uncovered_question_starts_one_background_run(tool, tmp_path: Path, monkeypatch):
+    monkeypatch.delenv(plugin.SELECTION_ENV, raising=False)
     spy = Spy()
     result = tool(spy).execute(question="what changed in the caddy reverse proxy config")
     assert result.success
     assert spy.questions == ["what changed in the caddy reverse proxy config"]
     assert spy.sources == [plugin.DEFAULT_SOURCES]
-    assert spy.where == [plugin.OPEN_PLACES]
+    # No place named and evidence by default: the run chooses the places itself.
+    assert spy.where == [None] and spy.selection == ["evidence"]
     assert "minutes" in result.content
     assert result.metadata["ends_turn"] is True
     row = json.loads((tmp_path / "verdicts.jsonl").read_text().splitlines()[-1])
@@ -262,13 +264,15 @@ def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
     assert plugin.token_path() == synth.token_path()
 
 
-def test_selection_is_optional_validated_and_passed_on_only_when_given(tool):
+def test_selection_is_optional_validated_and_always_resolved(tool, monkeypatch):
+    # Resolved here, not in the run: whether the tool names places depends on it.
+    monkeypatch.delenv(plugin.SELECTION_ENV, raising=False)
     spec = ToolRegistry.create("research").spec
     assert spec.parameters["properties"]["selection"]["enum"] == list(plugin.SELECTIONS)
     assert "selection" not in PrivateResearchTool().spec.parameters["properties"]
     spy = Spy()
     assert tool(spy).execute(question="what changed in the caddy proxy config").success
-    assert spy.selection == [None]
+    assert spy.selection == [plugin.DEFAULT_SELECTION]
     spy = Spy()
     assert tool(spy).execute(
         question="what changed in the caddy proxy config", selection="fixed", where=["code"]
@@ -303,3 +307,24 @@ def test_start_run_sends_selection_only_when_given(monkeypatch):
     start_run("q", 3, ("code",))
     start_run("q", 3, ("code",), "fixed")
     assert "selection" not in sent[0] and sent[1]["selection"] == "fixed"
+
+
+def test_fixed_with_no_where_reads_every_open_place(tool, monkeypatch):
+    monkeypatch.setenv(plugin.SELECTION_ENV, "fixed")
+    spy = Spy()
+    assert tool(spy).execute(question="what changed in the caddy reverse proxy config").success
+    assert spy.where == [plugin.OPEN_PLACES] and spy.selection == ["fixed"]
+
+
+def test_a_named_where_is_passed_as_given(tool, monkeypatch):
+    monkeypatch.delenv(plugin.SELECTION_ENV, raising=False)
+    spy = Spy()
+    assert tool(spy).execute(question="where is the cockpit layout", where=["code"]).success
+    assert spy.where == [("code",)] and spy.selection == ["evidence"]
+
+
+def test_selection_setting_names_match_synth():
+    from hai_research import synth
+
+    assert plugin.SELECTION_ENV == synth.SELECTION_ENV
+    assert plugin.DEFAULT_SELECTION == synth.DEFAULT_SELECTION

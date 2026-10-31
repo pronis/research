@@ -98,7 +98,7 @@ def scores(monkeypatch):
 
 def ask_unnamed(tmp_path, monkeypatch, places, question=QUESTION, **kw):
     """The caller gave no `where`: the default is `places`, and the selection may drop from it."""
-    monkeypatch.setattr(synth, "DEFAULT_WHERE", tuple(places))
+    monkeypatch.setattr(synth, "EVIDENCE_WHERE", tuple(places))
     return ask(tmp_path, question, **kw)
 
 
@@ -174,8 +174,19 @@ def test_a_where_the_caller_gave_is_never_skipped(tmp_path, scores):
 
 
 def test_an_omitted_where_reads_the_default(tmp_path, scores):
-    result, _ = ask(tmp_path)
+    result, _ = ask(tmp_path, selection="fixed")
     assert result.where == list(synth.DEFAULT_WHERE) and result.skipped == {}
+
+
+def test_evidence_with_no_where_weighs_the_local_places_too(tmp_path, scores):
+    # Live 2026-10-31: evidence with no `where` read the web only, so a question
+    # about HAI OS was answered from hotel check-in pages.
+    scores.update(code=10.0, docs=5.0)
+    result, _ = ask(tmp_path)
+    assert result.where == ["web", "code", "docs"] and result.skipped == {}
+    scores.update(code=25.0)
+    result, _ = ask(tmp_path)
+    assert result.where == ["code", "docs"] and set(result.skipped) == {"web"}
 
 
 def test_never_every_place_is_skipped(tmp_path, scores):

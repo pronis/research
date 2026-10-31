@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,9 @@ MAX_SOURCES = 12
 OPEN_PLACES = ("web", "code", "docs")
 #: `synth.SELECTIONS`' names: how a run picks its places and stops reading one.
 SELECTIONS = ("fixed", "evidence")
+#: `synth.SELECTION_ENV` and `synth.DEFAULT_SELECTION`.
+SELECTION_ENV = "HAI_RESEARCH_SELECTION"
+DEFAULT_SELECTION = "evidence"
 VAULT = "vault"
 #: `cli.DEFAULT_WIKI`, resolved from this file rather than from cli.py's
 #: REPO_ROOT — both sit one directory apart inside the same package.
@@ -186,7 +190,7 @@ def frame_reply(raw: str | bytes) -> tuple[bool, str] | None:
 def start_run(
     question: str,
     sources: int = DEFAULT_SOURCES,
-    where: tuple[str, ...] = OPEN_PLACES,
+    where: tuple[str, ...] | None = OPEN_PLACES,
     selection: str | None = None,
     *,
     url: str = DEFAULT_SURFACE,
@@ -196,7 +200,7 @@ def start_run(
     from websockets.sync.client import connect  # openjarvis's own dependency
 
     try:
-        token = read_token(VAULT_PRINCIPAL if VAULT in where else PRINCIPAL)
+        token = read_token(VAULT_PRINCIPAL if VAULT in (where or ()) else PRINCIPAL)
     except OSError as exc:
         raise ResearchToolError(str(exc)) from exc
     try:
@@ -212,8 +216,9 @@ def start_run(
                 "type": "research.run",
                 "question": question,
                 "sources": sources,
-                "where": list(where),
             }
+            if where is not None:  # none named: the run's selection picks the places
+                message["where"] = list(where)
             if selection:
                 message["selection"] = selection
             socket.send(json.dumps(message))
@@ -325,22 +330,24 @@ class ResearchTool(BaseTool):
             sources = 0
         if isinstance(raw_sources, bool) or not 1 <= sources <= MAX_SOURCES:
             return self._fail(f"sources must be a whole number from 1 to {MAX_SOURCES}")
+        selection = params.get("selection") or os.environ.get(SELECTION_ENV) or DEFAULT_SELECTION
+        if selection not in SELECTIONS:
+            return self._fail(f"selection must be one of {', '.join(SELECTIONS)}")
         raw_where = params.get("where")
+        where: tuple[str, ...] | None
         if raw_where is None:
-            where = OPEN_PLACES
+            # fixed reads every open place, as before; evidence picks among them itself.
+            where = OPEN_PLACES if selection == "fixed" else None
         elif isinstance(raw_where, str):  # a model often sends "code" for ["code"]
             where = (raw_where,)
         elif isinstance(raw_where, list):
             where = tuple(dict.fromkeys(str(place) for place in raw_where))
         else:
             where = ()
-        if not where or any(place not in OPEN_PLACES for place in where):
+        if where is not None and (not where or any(p not in OPEN_PLACES for p in where)):
             return self._fail(f"where must list places among {', '.join(OPEN_PLACES)}")
-        selection = params.get("selection")
-        if selection is not None and selection not in SELECTIONS:
-            return self._fail(f"selection must be one of {', '.join(SELECTIONS)}")
         # The skill verdict weighs a web run's cost; a local-only run never pays it.
-        if "web" not in where:
+        if where is not None and "web" not in where:
             return self._started(question, sources, where, "no web run", selection)
 
         decision = capability(
@@ -364,7 +371,7 @@ class ResearchTool(BaseTool):
         return self._started(question, sources, where, f"verdict: {verdict}", selection)
 
     def _started(
-        self, question: str, sources: int, where: tuple[str, ...], note: str,
+        self, question: str, sources: int, where: tuple[str, ...] | None, note: str,
         selection: str | None = None,
     ) -> ToolResult:
         try:
@@ -379,7 +386,9 @@ class ResearchTool(BaseTool):
         return ToolResult(
             tool_name=self.tool_id,
             content=(
-                f"Researching {question!r} in {', '.join(where)}, {sources} sources each"
+                f"Researching {question!r} in"
+                f" {', '.join(where) if where else 'the places it matches'},"
+                f" up to {sources} sources each"
                 f" ({note}). It takes a few minutes; the finished page arrives here as a"
                 " panel and on the research page."
             ),

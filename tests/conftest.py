@@ -37,6 +37,13 @@ def research_runs_elsewhere(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def runs_read_no_real_place(monkeypatch):
+    """`evidence` with no `where` ranks the real code and docs trees; a test that is not
+    about selection runs `fixed`, and a selection test names its selection itself."""
+    monkeypatch.setenv("HAI_RESEARCH_SELECTION", "fixed")
+
+
+@pytest.fixture(autouse=True)
 def fetch_may_reach_the_fake_server(monkeypatch):
     """The fake server is on loopback, which `fetch_page` refuses by default."""
     from hai_research import fetch
