@@ -38,6 +38,7 @@ from .synth import (
     DEFAULT_WHERE,
     MAX_SOURCES,
     PLACES,
+    SELECTIONS,
     ChatFn,
     proxy_chat,
     research,
@@ -119,8 +120,9 @@ def cmd_ask(
     search_kwargs: dict[str, Any] | None = None,
     critic: bool = False,
     critic_chat: ChatFn | None = None,
-    where: Sequence[str] = DEFAULT_WHERE,
+    where: Sequence[str] | None = None,
     local_roots: dict[str, Path] | None = None,
+    selection: str | None = None,
 ) -> dict[str, Any]:
     """Run Stage 3 and commit the page it writes. ``chat``/``search_kwargs``
 
@@ -140,16 +142,17 @@ def cmd_ask(
         "argv": sys.orig_argv,
     }
     _record_run(row)
-    status, sources = "failed", 0
+    status, sources, picked = "failed", 0, {}
     try:
         result = _ask(wiki, question, max_sources=max_sources, chat=chat,
                       search_kwargs=search_kwargs, critic=critic, critic_chat=critic_chat,
-                      where=where, local_roots=local_roots)
+                      where=where, local_roots=local_roots, selection=selection)
         status, sources = "done", len(result["sources"])
+        picked = {k: result[k] for k in ("selection", "where", "skipped", "stopped")}
         return result
     finally:
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
-        _record_run({**row, "status": status, "seconds": seconds, "sources": sources})
+        _record_run({**row, "status": status, "seconds": seconds, "sources": sources, **picked})
 
 
 def _ask(
@@ -161,8 +164,9 @@ def _ask(
     search_kwargs: dict[str, Any] | None,
     critic: bool,
     critic_chat: ChatFn | None,
-    where: Sequence[str],
+    where: Sequence[str] | None,
     local_roots: dict[str, Path] | None,
+    selection: str | None,
 ) -> dict[str, Any]:
     question = question.strip()
     if not question:
@@ -172,6 +176,7 @@ def _ask(
     result = research(
         question, wiki=wiki, max_sources=max_sources, chat=chat, search_kwargs=search_kwargs,
         critic=critic, critic_chat=critic_chat, where=where, local_roots=local_roots,
+        selection=selection,
     )
     slug = result.page.slug
     markdown = wiki.path(slug).read_text()
@@ -196,6 +201,9 @@ def _ask(
         "unverified": result.unverified,
         "where": result.where,
         "place_errors": result.place_errors,
+        "selection": result.selection,
+        "skipped": result.skipped,
+        "stopped": result.stopped,
     }
 
 
@@ -241,8 +249,17 @@ def _build_parser() -> argparse.ArgumentParser:
     ask.add_argument(
         "--where",
         type=_places,
-        default=list(DEFAULT_WHERE),
-        help=f"comma-separated places to look, one pass each: {','.join(PLACES)}",
+        default=None,
+        help=f"comma-separated places to look, one pass each: {','.join(PLACES)}"
+        f" (default {','.join(DEFAULT_WHERE)}; named places are never skipped)",
+    )
+    ask.add_argument(
+        "--selection",
+        choices=list(SELECTIONS),
+        default=None,
+        help="fixed: every place, every source up to --max-sources. evidence: skip places the"
+        " question misses and stop a place after two sources with nothing new"
+        " (default: HAI_RESEARCH_SELECTION, else evidence)",
     )
 
     draft = sub.add_parser(
@@ -394,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             result = cmd_ask(
                 wiki, args.question, max_sources=args.max_sources, critic=args.critic,
-                where=args.where,
+                where=args.where, selection=args.selection,
             )
     except Exception as exc:  # noqa: BLE001 - the contract: any failure is
         # {"error": ...} on stdout, never a traceback; the gateway on the

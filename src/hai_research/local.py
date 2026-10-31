@@ -196,7 +196,10 @@ def _is_test(url: str) -> bool:
     return "tests" in parts or name.startswith("test_") or name.rsplit(".", 1)[0].endswith("_test")
 
 
-def _rank(files: list[Path], kws: list[str], limit: int) -> list[FetchedPage]:
+Scored = list[tuple[float, FetchedPage]]
+
+
+def _rank(files: list[Path], kws: list[str], limit: int) -> Scored:
     # The excerpt is what the model reads, so it is what is scored: a whole big
     # file lost on length to small ones that held the words in passing.
     read = [
@@ -206,7 +209,7 @@ def _rank(files: list[Path], kws: list[str], limit: int) -> list[FetchedPage]:
     scores = _bm25([excerpt for _, excerpt in read], kws)
     scored = [(s, path, excerpt) for s, (path, excerpt) in zip(scores, read, strict=True) if s]
     scored.sort(key=lambda s: (_is_test(str(s[1])), -s[0], str(s[1])))
-    return [_page(path, excerpt) for _, path, excerpt in scored[:limit]]
+    return [(score, _page(path, excerpt)) for score, path, excerpt in scored[:limit]]
 
 
 def _rg_files(roots: list[Path], kws: list[str], globs: list[str]) -> list[Path] | None:
@@ -273,7 +276,7 @@ def _parse_codegraph(output: str, repo: Path) -> list[FetchedPage]:
     return pages
 
 
-def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> list[FetchedPage]:
+def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> Scored:
     codegraph, rg = shutil.which("codegraph"), shutil.which("rg")
     if not codegraph and not rg:
         raise LocalError("neither codegraph nor rg is installed")
@@ -288,17 +291,17 @@ def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> l
         # Each sidecar named itself: hai-os's .gitignore lists them, and rg obeys it.
         found = _rg_files([root, *_repos(root)], kws, [f"*.{s}" for s in SOURCE_SUFFIXES]) or []
         files = [p for f in found if (p := _readable(f, root, frozenset()))]
-        pages += _rank(files, kws, max_sources)
+        pages += [page for _, page in _rank(files, kws, max_sources)]
     seen: set[str] = set()
     unique = [p for p in pages if not (p.url in seen or seen.add(p.url))]
     # One scale for both tools: codegraph's own order ranked a benchmark script
     # above `research_run` for a question about starting a research run.
     scores = _bm25([page.text for page in unique], kws)
     ranked = sorted(zip(scores, unique, strict=True), key=lambda s: (_is_test(s[1].url), -s[0]))
-    return [page for _, page in ranked[:max_sources]]
+    return ranked[:max_sources]
 
 
-def _read_docs(kws: list[str], root: Path, max_sources: int) -> list[FetchedPage]:
+def _read_docs(kws: list[str], root: Path, max_sources: int) -> Scored:
     candidates = sorted((root / MEMORYFIELD / "pages").rglob("*.md"))
     candidates += sorted(root.glob("*.md")) + sorted((root / "docs").rglob("*.md"))
     for repo in _repos(root):
@@ -307,7 +310,7 @@ def _read_docs(kws: list[str], root: Path, max_sources: int) -> list[FetchedPage
     return _rank(files, kws, max_sources)
 
 
-def _read_vault(kws: list[str], root: Path, max_sources: int) -> list[FetchedPage]:
+def _read_vault(kws: list[str], root: Path, max_sources: int) -> Scored:
     if not shutil.which("rg"):
         raise LocalError("rg is not installed")
     found = _rg_files([root], kws, ["*.md"])
@@ -317,9 +320,9 @@ def _read_vault(kws: list[str], root: Path, max_sources: int) -> list[FetchedPag
     return _rank(files, kws, max_sources)
 
 
-def read_local(
-    place: str, question: str, *, max_sources: int, roots: dict[str, Path] | None = None
-) -> list[FetchedPage]:
+def _read_scored(
+    place: str, question: str, *, max_sources: int, roots: dict[str, Path] | None
+) -> Scored:
     if place not in LOCAL_PLACES:
         raise ValueError(f"unknown local place {place!r}; expected one of {LOCAL_PLACES}")
     root = (roots or {}).get(place) or (_vault_root() if place == "vault" else _hai_root())
@@ -334,3 +337,24 @@ def read_local(
     if place == "docs":
         return _read_docs(kws, root, max_sources)
     return _read_vault(kws, root, max_sources)
+
+
+def read_local(
+    place: str, question: str, *, max_sources: int, roots: dict[str, Path] | None = None
+) -> list[FetchedPage]:
+    return [
+        page for _, page in _read_scored(place, question, max_sources=max_sources, roots=roots)
+    ]
+
+
+def best_local_score(
+    place: str, question: str, *, roots: dict[str, Path] | None = None
+) -> float:
+    """The BM25 of the place's best source for the question, 0.0 when nothing matches.
+
+    No model call: the same ranking `read_local` orders its pages by, so the score a
+    selection judges a place on is the one that place's first source was read for.
+    Tests rank last, so the best score is the best non-test source's when one exists.
+    """
+    scored = _read_scored(place, question, max_sources=1, roots=roots)
+    return scored[0][0] if scored else 0.0

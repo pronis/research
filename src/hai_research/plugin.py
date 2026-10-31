@@ -61,6 +61,8 @@ MAX_SOURCES = 12
 #: `synth.PLACES`: what `research` may search, and the place only
 #: `research_private` searches.
 OPEN_PLACES = ("web", "code", "docs")
+#: `synth.SELECTIONS`' names: how a run picks its places and stops reading one.
+SELECTIONS = ("fixed", "evidence")
 VAULT = "vault"
 #: `cli.DEFAULT_WIKI`, resolved from this file rather than from cli.py's
 #: REPO_ROOT — both sit one directory apart inside the same package.
@@ -185,6 +187,7 @@ def start_run(
     question: str,
     sources: int = DEFAULT_SOURCES,
     where: tuple[str, ...] = OPEN_PLACES,
+    selection: str | None = None,
     *,
     url: str = DEFAULT_SURFACE,
     timeout: float = HANDSHAKE_S,
@@ -205,14 +208,15 @@ def start_run(
             open_timeout=timeout,
             max_size=None,
         ) as socket:
-            socket.send(
-                json.dumps({
-                    "type": "research.run",
-                    "question": question,
-                    "sources": sources,
-                    "where": list(where),
-                })
-            )
+            message = {
+                "type": "research.run",
+                "question": question,
+                "sources": sources,
+                "where": list(where),
+            }
+            if selection:
+                message["selection"] = selection
+            socket.send(json.dumps(message))
             while True:
                 reply = frame_reply(socket.recv(timeout=timeout))
                 if reply is None:
@@ -236,7 +240,7 @@ class ResearchTool(BaseTool):
     def __init__(
         self,
         *,
-        start: Callable[[str, int, tuple[str, ...]], str] = start_run,
+        start: Callable[..., str] = start_run,
         skills_root: Path = DEFAULT_SKILLS,
         wiki_root: Path = DEFAULT_WIKI,
         audit: Path = DEFAULT_AUDIT,
@@ -291,6 +295,16 @@ class ResearchTool(BaseTool):
                             " or written down. Each place costs `sources` more minutes."
                         ),
                     },
+                    "selection": {
+                        "type": "string",
+                        "enum": list(SELECTIONS),
+                        "description": (
+                            "How places and sources are chosen (default evidence). evidence:"
+                            " reads only the places the question matches and stops a place"
+                            " after two sources with nothing new. fixed: every place in"
+                            " `where`, all `sources` sources each."
+                        ),
+                    },
                 },
                 "required": ["question"],
             },
@@ -322,9 +336,12 @@ class ResearchTool(BaseTool):
             where = ()
         if not where or any(place not in OPEN_PLACES for place in where):
             return self._fail(f"where must list places among {', '.join(OPEN_PLACES)}")
+        selection = params.get("selection")
+        if selection is not None and selection not in SELECTIONS:
+            return self._fail(f"selection must be one of {', '.join(SELECTIONS)}")
         # The skill verdict weighs a web run's cost; a local-only run never pays it.
         if "web" not in where:
-            return self._started(question, sources, where, "no web run")
+            return self._started(question, sources, where, "no web run", selection)
 
         decision = capability(
             question,
@@ -344,13 +361,16 @@ class ResearchTool(BaseTool):
                     success=True,
                 )
         verdict = decision.verdict.value if decision is not None else "no library"
-        return self._started(question, sources, where, f"verdict: {verdict}")
+        return self._started(question, sources, where, f"verdict: {verdict}", selection)
 
     def _started(
-        self, question: str, sources: int, where: tuple[str, ...], note: str
+        self, question: str, sources: int, where: tuple[str, ...], note: str,
+        selection: str | None = None,
     ) -> ToolResult:
         try:
-            self._start(question, sources, where)
+            # Keyword only when asked, so a transport written before it still fits.
+            extra = {"selection": selection} if selection else {}
+            self._start(question, sources, where, **extra)
         except ResearchToolError as exc:
             return self._fail(str(exc))
         # The run has only started, so these words are the whole reply: the engine
@@ -380,7 +400,10 @@ class PrivateResearchTool(ResearchTool):
     @property
     def spec(self) -> ToolSpec:
         spec = super().spec
-        properties = {k: v for k, v in spec.parameters["properties"].items() if k != "where"}
+        properties = {
+            k: v for k, v in spec.parameters["properties"].items()
+            if k not in ("where", "selection")
+        }
         return ToolSpec(
             name=self.tool_id,
             description=(

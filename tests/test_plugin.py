@@ -32,14 +32,18 @@ class Spy:
         self.questions: list[str] = []
         self.sources: list[int] = []
         self.where: list[tuple[str, ...]] = []
+        self.selection: list[str | None] = []
         self.error = error
 
-    def __call__(self, question: str, sources: int, where: tuple[str, ...]) -> str:
+    def __call__(
+        self, question: str, sources: int, where: tuple[str, ...], selection: str | None = None
+    ) -> str:
         if self.error:
             raise ResearchToolError(self.error)
         self.questions.append(question)
         self.sources.append(sources)
         self.where.append(where)
+        self.selection.append(selection)
         return question
 
 
@@ -251,7 +255,51 @@ def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
 
     assert plugin.MAX_QUESTION_CHARS == cli.MAX_QUESTION_CHARS
     assert plugin.DEFAULT_SOURCES == synth.DEFAULT_MAX_SOURCES
+    assert plugin.SELECTIONS == tuple(synth.SELECTIONS)
     assert plugin.MAX_SOURCES == synth.MAX_SOURCES
     assert (*plugin.OPEN_PLACES, plugin.VAULT) == synth.PLACES
     assert plugin.DEFAULT_WIKI == cli.DEFAULT_WIKI
     assert plugin.token_path() == synth.token_path()
+
+
+def test_selection_is_optional_validated_and_passed_on_only_when_given(tool):
+    spec = ToolRegistry.create("research").spec
+    assert spec.parameters["properties"]["selection"]["enum"] == list(plugin.SELECTIONS)
+    assert "selection" not in PrivateResearchTool().spec.parameters["properties"]
+    spy = Spy()
+    assert tool(spy).execute(question="what changed in the caddy proxy config").success
+    assert spy.selection == [None]
+    spy = Spy()
+    assert tool(spy).execute(
+        question="what changed in the caddy proxy config", selection="fixed", where=["code"]
+    ).success
+    assert spy.selection == ["fixed"]
+    spy = Spy()
+    result = tool(spy).execute(question="what changed in the caddy proxy", selection="luck")
+    assert not result.success and "selection must be one of" in result.content
+    assert spy.questions == []
+
+
+def test_start_run_sends_selection_only_when_given(monkeypatch):
+    sent = []
+
+    class Socket:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def send(self, data):
+            sent.append(json.loads(data))
+
+        def recv(self, timeout=None):
+            return json.dumps({"name": "research.started", "value": {"question": "q"}})
+
+    import websockets.sync.client as client
+
+    monkeypatch.setattr(client, "connect", lambda *a, **k: Socket())
+    monkeypatch.setattr(plugin, "read_token", lambda principal: "t")
+    start_run("q", 3, ("code",))
+    start_run("q", 3, ("code",), "fixed")
+    assert "selection" not in sent[0] and sent[1]["selection"] == "fixed"

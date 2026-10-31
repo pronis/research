@@ -93,7 +93,18 @@ model will see, with adjacent question words also searched joined
 (`research_run`), request words ("please explain the code", "what did the owner
 write") dropped, and tests after source. Each place is its own pass from an
 empty report, so no prompt holds two places' material, and `max_sources` counts
-per place. A last call (`present`) sees each place's digest and verified claims,
+per place. Which places a run reads and when it leaves one is the *selection*
+(`synth.SELECTIONS`, one name per way): `fixed` reads every place in `where`, all
+`max_sources` sources each; `evidence` (the default) first ranks the local places by
+BM25 with no model call and, when `where` was not given, skips a place whose best score
+is under `HAI_RESEARCH_LOCAL_FLOOR` (2.0) and the web when a local place scores at least
+`HAI_RESEARCH_LOCAL_STRONG` (18.0) and the question asks for nothing outside (news,
+latest, price, release, compare, online, today and their French forms); it never skips
+every place, and it leaves a place after two sources in a row with no new verified claim,
+so `max_sources` is a ceiling. Pick with `HAI_RESEARCH_SELECTION`, `ask --selection`, or
+the engine tool's `selection`; the result and the run record carry `selection`,
+`skipped` (place and reason) and `stopped` (place and sources read). The floor and bar
+were calibrated by `scripts/calibrate_selection.py`. A last call (`present`) sees each place's digest and verified claims,
 never a source, and writes the page's digest and claim order; it can reorder
 claims but not add or change one, and a run whose presenter does not answer
 saves nothing. The engine's `research_private` tool is the only way the avatar

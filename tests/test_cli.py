@@ -144,7 +144,8 @@ def test_where_is_a_comma_list_of_known_places_and_the_web_by_default(capsys):
     from hai_research.cli import _build_parser
 
     parse = _build_parser().parse_args
-    assert parse(["ask", "q"]).where == ["web"]
+    # None, not ["web"]: an omitted --where is how a run knows the caller did not choose.
+    assert parse(["ask", "q"]).where is None
     assert parse(["ask", "--where", "code, docs,code", "q"]).where == ["code", "docs"]
     for bad in ("", "moon", "web,moon"):
         with pytest.raises(SystemExit):
@@ -302,3 +303,45 @@ def test_the_cli_starts_without_the_slow_libraries() -> None:
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.strip() == "[]"
+
+
+def test_selection_flag_takes_a_registered_name_and_defaults_to_the_setting(capsys):
+    from hai_research.cli import _build_parser
+
+    parse = _build_parser().parse_args
+    assert parse(["ask", "q"]).selection is None
+    assert parse(["ask", "--selection", "fixed", "q"]).selection == "fixed"
+    with pytest.raises(SystemExit):
+        parse(["ask", "--selection", "luck", "q"])
+
+
+def test_the_run_record_and_result_say_which_selection_ran_and_what_it_skipped(
+    tmp_path, monkeypatch
+):
+    import hai_research.cli as cli
+    from hai_research import synth
+
+    seen = {}
+
+    def fake_research(question, **kw):
+        seen.update(kw)
+        page = synth.Page(slug="s", title="t", topics=[], links=[], digest="d")
+        return synth.ResearchResult(
+            question=question, page=page, where=["code"], selection="evidence",
+            skipped={"web": "strong local"}, stopped={"code": 2},
+        )
+
+    monkeypatch.setattr(cli, "research", fake_research)
+    review = type("Review", (), {"write": lambda *a, **k: None})
+    monkeypatch.setattr(cli, "ReviewDir", lambda root: review())
+    wiki = Wiki(tmp_path / "wiki")
+    wiki.path("s").parent.mkdir(parents=True, exist_ok=True)
+    wiki.path("s").write_text("x")
+    result = cmd_ask(wiki, "q", selection="evidence")
+    assert seen["selection"] == "evidence" and seen["where"] is None
+    assert (result["selection"], result["skipped"], result["stopped"]) == (
+        "evidence", {"web": "strong local"}, {"code": 2}
+    )
+    row = [json.loads(line) for line in cli.RUNS.read_text().splitlines()][-1]
+    assert row["selection"] == "evidence" and row["skipped"] == {"web": "strong local"}
+    assert row["stopped"] == {"code": 2} and row["where"] == ["code"]

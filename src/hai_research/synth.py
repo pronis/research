@@ -48,6 +48,7 @@ kept, after the ones it ordered.
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -58,7 +59,7 @@ from pathlib import Path
 from typing import Any
 
 from .fetch import FetchedPage, FetchError, fetch_page
-from .local import LOCAL_PLACES, LocalError, excerpt, read_local
+from .local import LOCAL_PLACES, LocalError, best_local_score, excerpt, read_local
 from .polite import RateLimiter
 from .search import DEFAULT_MAX_RESULTS, SearchResult, web_search
 from .wiki import Claim, Page, Wiki, grade, today
@@ -197,6 +198,11 @@ class ResearchResult:
     where: list[str] = field(default_factory=list)
     # place -> why it could not be read at all; the other places still ran.
     place_errors: dict[str, str] = field(default_factory=dict)
+    # Which selection ran, the places it left out (place -> why), and the places it
+    # stopped reading early (place -> sources read when it stopped).
+    selection: str = "fixed"
+    skipped: dict[str, str] = field(default_factory=dict)
+    stopped: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -212,6 +218,9 @@ class PlaceReport:
     confidence: dict[str, float] = field(default_factory=dict)
     authority: list[int] = field(default_factory=list)
     bad_reply: SynthError | None = None
+    # Sources in a row, up to now, that added no new verified claim.
+    quiet: int = 0
+    stopped: bool = False
 
 
 # --- the context proxy is the only way to a model -----------------------------
@@ -603,8 +612,13 @@ def _place_run(
     max_sources: int,
     chat: ChatFn,
     wiki_pages: Sequence[str],
+    stop: StopFn = lambda report, step: False,
 ) -> PlaceReport:
-    """One place, one source per model call, starting from an empty report."""
+    """One place, one source per model call, starting from an empty report.
+
+    ``stop(report, step)`` is asked after each source (``step`` sources read so far);
+    True ends the place there and marks the report ``stopped``.
+    """
     report = PlaceReport(place)
     # The reading order (critic's, search's or the local ranking's) is the
     # authority axis, fixed up front: it must not shift as sources are read.
@@ -625,21 +639,28 @@ def _place_run(
             step_digest, step_links, drafts = parse_drafts(reply)
         except SynthError as exc:
             report.bad_reply = exc  # one unreadable reply costs this source, not the report
-            continue
-        new, step_unverified, step_confidence = verify(
-            drafts, report.sources, authority=authority
-        )
-        # By text, not `Claim.id`: the model sees the report and restates its
-        # claims against the new source, which gives the same text a new id.
-        known = {_same_text(claim.text) for claim in report.claims}
-        for claim in new:
-            if _same_text(claim.text) not in known:
-                known.add(_same_text(claim.text))
-                report.claims.append(claim)
-        report.unverified += step_unverified
-        report.confidence.update(step_confidence)
-        report.digest = step_digest or report.digest
-        report.links += [link for link in step_links if link not in report.links]
+            report.quiet += 1
+        else:
+            new, step_unverified, step_confidence = verify(
+                drafts, report.sources, authority=authority
+            )
+            # By text, not `Claim.id`: the model sees the report and restates its
+            # claims against the new source, which gives the same text a new id.
+            known = {_same_text(claim.text) for claim in report.claims}
+            added = 0
+            for claim in new:
+                if _same_text(claim.text) not in known:
+                    known.add(_same_text(claim.text))
+                    report.claims.append(claim)
+                    added += 1
+            report.quiet = 0 if added else report.quiet + 1
+            report.unverified += step_unverified
+            report.confidence.update(step_confidence)
+            report.digest = step_digest or report.digest
+            report.links += [link for link in step_links if link not in report.links]
+        if len(report.sources) < max_sources and stop(report, len(report.sources)):
+            report.stopped = True
+            break
     report.authority = authority[: len(report.sources)]
     # A step that restates a kept claim with a bad citation must not list it as unsupported too.
     kept = {_same_text(claim.text) for claim in report.claims}
@@ -704,6 +725,127 @@ def present(
     return digest.strip(), [ids[claim_id] for claim_id in chosen + rest]
 
 
+# --- which places a run reads, and when it stops reading one ------------------
+
+#: ``places(question, where, where_given, local_roots)`` -> the places to run, in order,
+#: and the ones left out with the reason. ``stop(report, step)`` -> True ends a place after
+#: ``step`` sources. ``research()`` calls these two and branches on nothing else.
+PlacesFn = Callable[
+    [str, Sequence[str], bool, "dict[str, Path] | None"], "tuple[list[str], dict[str, str]]"
+]
+StopFn = Callable[["PlaceReport", int], bool]
+
+SELECTION_ENV = "HAI_RESEARCH_SELECTION"
+LOCAL_FLOOR_ENV = "HAI_RESEARCH_LOCAL_FLOOR"
+LOCAL_STRONG_ENV = "HAI_RESEARCH_LOCAL_STRONG"
+QUIET_STEPS_ENV = "HAI_RESEARCH_QUIET_STEPS"
+DEFAULT_SELECTION = "evidence"
+#: BM25 of a local place's best source (calibrated offline, see the 9g commit): under
+#: the floor the place has nothing on the question; at the strong bar it answers it.
+DEFAULT_LOCAL_FLOOR = 2.0
+DEFAULT_LOCAL_STRONG = 18.0
+#: Sources in a row adding no new verified claim before a place is left.
+DEFAULT_QUIET_STEPS = 2
+#: A word asking for the outside world: a strong local match does not answer these.
+OUTSIDE_WORDS = frozenset(
+    "news latest recent price cost release version compare online today "
+    "actualité actualités dernier dernière derniers dernières récent récente récents "
+    "prix coût sortie versions comparer".split()
+)
+_OUTSIDE_PHRASES = ("en ligne", "aujourd'hui", "aujourd’hui")
+
+
+def _setting(name: str, default: float) -> float:
+    """A float setting read when called; text that is not a number is an error."""
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return float(raw)
+    except ValueError as exc:
+        raise SynthError(f"{name} must be a number, got {raw!r}") from exc
+
+
+def asks_outside_world(question: str) -> bool:
+    low = question.lower()
+    return any(p in low for p in _OUTSIDE_PHRASES) or any(
+        w in OUTSIDE_WORDS for w in re.findall(r"[\wéèêàâîôûç'’-]+", low)
+    )
+
+
+def _fixed_places(
+    question: str, where: Sequence[str], where_given: bool, local_roots: dict[str, Path] | None
+) -> tuple[list[str], dict[str, str]]:
+    return list(where), {}
+
+
+def _fixed_stop(report: PlaceReport, step: int) -> bool:
+    return False
+
+
+def _evidence_places(
+    question: str, where: Sequence[str], where_given: bool, local_roots: dict[str, Path] | None
+) -> tuple[list[str], dict[str, str]]:
+    """Rank the local places with BM25 (no model), then drop the ones the question misses."""
+    if where_given:
+        return list(where), {}  # the caller named the places; that is not ours to second-guess
+    floor = _setting(LOCAL_FLOOR_ENV, DEFAULT_LOCAL_FLOOR)
+    strong = _setting(LOCAL_STRONG_ENV, DEFAULT_LOCAL_STRONG)
+    scores: dict[str, float] = {}
+    for place in where:
+        if place in LOCAL_PLACES:
+            try:
+                scores[place] = best_local_score(place, question, roots=local_roots)
+            except LocalError:
+                pass  # unreadable: kept, so the run reports it as a place error
+    answered = any(score >= strong for score in scores.values())
+    skipped: dict[str, str] = {}
+    for place in where:
+        if place == WEB and answered and not asks_outside_world(question):
+            skipped[place] = (
+                f"a local place scores {max(scores.values()):.1f}, at least the strong bar"
+                f" {strong:g}, and the question asks for nothing outside"
+            )
+        elif place in scores and scores[place] < floor:
+            skipped[place] = f"best BM25 {scores[place]:.1f} is under the floor {floor:g}"
+    kept = [place for place in where if place not in skipped]
+    if not kept:  # never nothing: read the place that came closest
+        best = max(skipped, key=lambda place: scores.get(place, 0.0))
+        kept = [best]
+        del skipped[best]
+    return kept, skipped
+
+
+def _evidence_stop(report: PlaceReport, step: int) -> bool:
+    return report.quiet >= _setting(QUIET_STEPS_ENV, DEFAULT_QUIET_STEPS)
+
+
+@dataclass(frozen=True)
+class Selection:
+    """The two decisions a run takes from evidence or from a rule, behind one name."""
+
+    name: str
+    places: PlacesFn
+    stop: StopFn
+
+
+#: A third selection is one more entry here; ``research()`` is not touched.
+SELECTIONS: dict[str, Selection] = {
+    "fixed": Selection("fixed", _fixed_places, _fixed_stop),
+    "evidence": Selection("evidence", _evidence_places, _evidence_stop),
+}
+
+
+def resolve_selection(selection: str | Selection | None = None) -> Selection:
+    """A selection by name (the setting, when none is given) or as is."""
+    if isinstance(selection, Selection):
+        return selection
+    name = selection or os.environ.get(SELECTION_ENV) or DEFAULT_SELECTION
+    if name not in SELECTIONS:
+        raise SynthError(f"selection must be one of {', '.join(SELECTIONS)}, got {name!r}")
+    return SELECTIONS[name]
+
+
 def research(
     question: str,
     *,
@@ -719,10 +861,16 @@ def research(
     on: str | None = None,
     critic: bool = False,
     critic_chat: ChatFn | None = None,
-    where: Sequence[str] = DEFAULT_WHERE,
+    where: Sequence[str] | None = None,
     local_roots: dict[str, Path] | None = None,
+    selection: str | Selection | None = None,
 ) -> ResearchResult:
-    """Every place in ``where``, one after the other, then the presenter.
+    """The places ``selection`` keeps from ``where``, one after the other, then the presenter.
+
+    ``where=None`` means the caller did not choose: ``DEFAULT_WHERE`` is read, and a
+    selection may drop places from it. A ``where`` that is given is the caller's choice.
+    ``selection`` is a name in ``SELECTIONS`` or a ``Selection``; None reads
+    ``HAI_RESEARCH_SELECTION`` (default ``evidence``).
 
     ``max_sources`` is how many sources each place's report is built from, one
     model call each, between 1 and ``MAX_SOURCES``. With ``critic`` a reasoning
@@ -732,7 +880,9 @@ def research(
     """
     if not 1 <= max_sources <= MAX_SOURCES:
         raise SynthError(f"max_sources must be 1-{MAX_SOURCES}, got {max_sources}")
-    where = list(dict.fromkeys(where))
+    chosen = resolve_selection(selection)
+    where_given = where is not None
+    where = list(dict.fromkeys(DEFAULT_WHERE if where is None else where))
     if not where or any(place not in PLACES for place in where):
         raise SynthError(f"where must name places among {', '.join(PLACES)}, got {where}")
     slug = slug or _slugify(question)
@@ -741,7 +891,8 @@ def research(
     critic_error: str | None = None
     place_errors: dict[str, str] = {}
     reports: list[PlaceReport] = []
-    for place in where:
+    run_places, skipped = chosen.places(question, where, where_given, local_roots)
+    for place in run_places:
         if place == WEB:
             pages, reasons, critic_error = _web_sources(
                 question,
@@ -759,7 +910,8 @@ def research(
                 continue
         reports.append(
             _place_run(
-                question, place, pages, max_sources=max_sources, chat=chat, wiki_pages=wiki_pages
+                question, place, pages, max_sources=max_sources, chat=chat,
+                wiki_pages=wiki_pages, stop=chosen.stop,
             )
         )
     if not any(report.sources for report in reports):
@@ -811,6 +963,9 @@ def research(
         authority=[a for report in reports for a in report.authority],
         reasons=reasons,
         critic_error=critic_error,
-        where=where,
+        where=run_places,
         place_errors=place_errors,
+        selection=chosen.name,
+        skipped=skipped,
+        stopped={r.place: len(r.sources) for r in reports if r.stopped},
     )
