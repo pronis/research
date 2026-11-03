@@ -62,10 +62,10 @@ def test_proxy_chat_speaks_openai_over_the_context_proxy(make_server):
     assert json.loads(reply)["content"] == "hello"
 
 
-def test_proxy_chat_turns_the_models_thinking_off(make_server):
+def test_proxy_chat_leaves_thinking_to_the_owners_switch(make_server):
     with make_server(ProxyHandler) as base_url:
         proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
-    assert ProxyHandler.last_body["chat_template_kwargs"] == {"enable_thinking": False}
+    assert "chat_template_kwargs" not in ProxyHandler.last_body
 
 
 def test_proxy_chat_carries_the_shared_local_token(make_server):

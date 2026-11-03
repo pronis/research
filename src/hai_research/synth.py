@@ -331,17 +331,10 @@ def proxy_chat(
     the call to that pinned cloud model instead of the local one, under its caps.
     """
     base_url = base_url or os.environ.get(PROXY_ENV) or DEFAULT_PROXY
-    # Nemotron's chat template thinks by default, and it sometimes writes the whole
-    # answer inside the unclosed think block: `content` comes back "" with the JSON
-    # in `reasoning_content` (seen 2026-09-15). Every caller here wants bare JSON.
-    body = json.dumps(
-        {
-            "model": model,
-            "messages": messages,
-            "stream": False,
-            "chat_template_kwargs": {"enable_thinking": False},
-        }
-    ).encode()
+    # No `enable_thinking`: whether the local model thinks here is the owner's research
+    # switch, which hai-context applies, retrying once without thinking a reply that
+    # thinking left empty (hai-os DECISIONS D.110).
+    body = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
     escalation = (
         {ESCALATE_HEADER: escalate, f"{ESCALATE_HEADER}-reason": escalate_reason}
         if escalate
