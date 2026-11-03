@@ -2,44 +2,25 @@
 
 ## What it owns
 
-Spec 5: knowing things, and learning before doing. The local research stack
-(ddgs search, trafilatura reading, no API keys), the LLM-Wiki knowledge engine,
-the operator that writes cited wiki pages, the
-learn-before-do verdict, the skill library and its vetter, and the scientist
-lane that reads what is actually installed on this machine.
+Spec 5: knowing things, and learning before doing. The local research stack (ddgs search, trafilatura reading, no API keys), the LLM-Wiki knowledge engine, the operator that writes cited wiki pages, the learn-before-do verdict, the skill library and its vetter, and the scientist lane that reads what is actually installed on this machine.
 
-It owns **the capability verdict** — `can` / `learn-first` / `escalate` — for the
-whole composition. No other lane invents escalation logic: the engine's router
-hook consumes this verdict, and the cloud upstream is transport only.
+It owns **the capability verdict** — `can` / `learn-first` / `escalate` — for the whole composition. No other lane invents escalation logic: the engine's router hook consumes this verdict, and the cloud upstream is transport only.
 
-Callers do their own work: a wiki page is a *proposal* in a review directory
-until the owner promotes it, and a drafted skill is staged behind an approval,
-present but inert.
+Callers do their own work: a wiki page is a _proposal_ in a review directory until the owner promotes it, and a drafted skill is staged behind an approval, present but inert.
 
-The lane runs on **divide and conquer**: plain code searches, reads, chunks and
-keeps the books, and the local model sees one piece per call (`synth.py` folds
-one source at a time into the page so far). A deeper run is longer, never a
-larger call. A run can look in several places (the web, our code, our
-documents, the owner's vault); each place gets its own pass with its own
-report so far, and a final presenter call, which code never skips, writes the
-page's digest and orders the verified claims. hai-os's prospecting jobs reuse the pattern, and this lane's
-`ddgs` and `trafilatura` through a subprocess (`hai-os/docs/research.md`).
+The lane runs on **divide and conquer**: plain code searches, reads, chunks and keeps the books, and the local model sees one piece per call (`synth.py` folds one source at a time into the page so far). A deeper run is longer, never a larger call. A run can look in several places (the web, our code, our documents, the owner's vault); each place gets its own pass with its own report so far, and a final presenter call, which code never skips, writes the page's digest and orders the verified claims. hai-os's prospecting jobs reuse the pattern, and this lane's `ddgs` and `trafilatura` through a subprocess (`hai-os/docs/research.md`).
 
 ## Contract
 
-- Spec: Spec 5 (LLM-Wiki, learn-before-do). The pattern is Karpathy's LLM Wiki
-  as extended by LLM Wiki v2 (rohitg00).
+- Spec: Spec 5 (LLM-Wiki, learn-before-do). The pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
 - Port: none. Models are reached only through `hai-context` on `:18701`.
 - Auth: the shared local token, when it calls `:18701`.
 
 ## How it enters OpenJarvis
 
-`hai-research verdict --json` answers the capability verdict to hai-os's
-dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh
-agent through `run_tier`; this repo launches no agent.
+`hai-research verdict --json` answers the capability verdict to hai-os's dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh agent through `run_tier`; this repo launches no agent.
 
-`[plugins] modules = ["hai_research.plugin"]` → `ToolRegistry` key `research`,
-so any turn (avatar, cockpit, voice) can start a run by calling a tool.
+`[plugins] modules = ["hai_research.plugin"]` → `ToolRegistry` key `research`, so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 
 ## Seams
 
@@ -78,20 +59,15 @@ so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 
 ## Gate
 
-`./.conductor-check` — `uv sync --locked`, `ruff check .`, `pytest tests`, then a
-dirty-tree check. Closes with `OK: ruff pytest`.
+`./.conductor-check` — `uv sync --locked`, `ruff check .`, `pytest tests`, then a dirty-tree check. Closes with `OK: ruff pytest`.
 
 ## What breaks it
 
-- A second escalation decision appearing in another lane. The verdict is one
-  contract; a fork of it is a rule violation (`hai-os/RULES.md`).
-- A model reached directly instead of through `:18701` — the ledger and the
-  egress fence both stop seeing the call.
-- SearXNG down or answering empty: search quietly falls back to ddgs, so a
-  run still works but on one backend again. ddgs changing shape breaks that fallback.
+- A second escalation decision appearing in another lane. The verdict is one contract; a fork of it is a rule violation (`hai-os/RULES.md`).
+- A model reached directly instead of through `:18701` — the ledger and the egress fence both stop seeing the call.
+- SearXNG down or answering empty: search quietly falls back to ddgs, so a run still works but on one backend again. ddgs changing shape breaks that fallback.
 - The `EXTERNAL` taint being dropped anywhere between `fetch.py` and a prompt.
 
 ## Decisions
 
-`BATCH.md` — the batch reports; installing the seed library for real was still
-open on review day. `seed/DECIDER.md` — the system's own match/verdict rules.
+`BATCH.md` — the batch reports; installing the seed library for real was still open on review day. `seed/DECIDER.md` — the system's own match/verdict rules.

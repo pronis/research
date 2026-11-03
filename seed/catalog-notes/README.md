@@ -1,8 +1,6 @@
 # Catalog notes
 
-The hand-written tier of the reference catalog. `catalog/` beside this directory
-is regenerated wholesale by `../export_catalog.py`, which deletes it first —
-nothing here is ever rewritten from a machine.
+The hand-written tier of the reference catalog. `catalog/` beside this directory is regenerated wholesale by `../export_catalog.py`, which deletes it first — nothing here is ever rewritten from a machine.
 
 One file per entry, `<kind>-<name>.md`:
 
@@ -20,6 +18,4 @@ opinion: ...           # annotation only — gaps.py never branches on it
 Why the entry matters, in a sentence or two.
 ```
 
-`load_bearing` is the ordering `gaps.py` falls back to on an empty inventory,
-where nothing else about the user is known yet. It is a claim about the
-reference setup, not about the reader.
+`load_bearing` is the ordering `gaps.py` falls back to on an empty inventory, where nothing else about the user is known yet. It is a claim about the reference setup, not about the reader.

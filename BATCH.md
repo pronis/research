@@ -1,28 +1,20 @@
 # Batch report — hai-research
 
-One section per batch, written by the batch's closing verification task. Each section
-records what landed, what was re-checked after every later commit, what is *not* verified,
-and what only the owner can decide. `PROGRESS.md` is the per-task trail; this is the
-per-batch reading of it.
+One section per batch, written by the batch's closing verification task. Each section records what landed, what was re-checked after every later commit, what is _not_ verified, and what only the owner can decide. `PROGRESS.md` is the per-task trail; this is the per-batch reading of it.
 
 ## Batch 1 — Fabric Spec 5 research stack, Stages 1–4 plus the Knowledge slot (2026-09-04)
 
-Verified at `096a4f6`, after every commit of the batch was in the tree. `openjarvis`
-resolves through the `uv` path source to the evolve worktree at `9a58a09d`, so every
-engine-facing test (SkillParser, KnowledgeStore, ObsidianConnector, ToolRegistry,
-StreamableHTTPTransport) asserts against current engine source, not a vendored copy.
+Verified at `096a4f6`, after every commit of the batch was in the tree. `openjarvis` resolves through the `uv` path source to the evolve worktree at `9a58a09d`, so every engine-facing test (SkillParser, KnowledgeStore, ObsidianConnector, ToolRegistry, StreamableHTTPTransport) asserts against current engine source, not a vendored copy.
 
 ### Gate
 
-`./.conductor-check` closing line, run here in a task's sandbox with
-`UV_CACHE_DIR="$TMPDIR/uv"` (the default `~/.cache/uv` is read-only there):
+`./.conductor-check` closing line, run here in a task's sandbox with `UV_CACHE_DIR="$TMPDIR/uv"` (the default `~/.cache/uv` is read-only there):
 
 ```
 OK: ruff pytest
 ```
 
-`uv sync --locked` resolved, `ruff check .` printed `All checks passed!`, and
-`pytest -q tests` printed `160 passed in 18.10s`. No test skipped.
+`uv sync --locked` resolved, `ruff check .` printed `All checks passed!`, and `pytest -q tests` printed `160 passed in 18.10s`. No test skipped.
 
 ### What landed
 
@@ -40,89 +32,38 @@ OK: ruff pytest
 | KN2 review directory: git-backed passes, since, restore | `5dc1947` | `pytest tests/test_review.py`; `hai-changes since` on a fake dir | holds — `6 passed in 0.23s`; four passes printed grouped by kind |
 | this commit | — | this report | — |
 
-Per-file counts in the PROGRESS lines are the totals as of each commit; later tasks
-added tests to files earlier tasks created (P2 added two to `test_vetter.py`, the
-vetter added one to `test_wiki.py`), so a line's "N total" is historical, not a
-current per-file count. Every file's tests pass now.
+Per-file counts in the PROGRESS lines are the totals as of each commit; later tasks added tests to files earlier tasks created (P2 added two to `test_vetter.py`, the vetter added one to `test_wiki.py`), so a line's "N total" is historical, not a current per-file count. Every file's tests pass now.
 
 ### Integration across the batch, re-run now
 
-- **One question runs R1 → R2 page → R3 panel with every claim graded.**
-  `tests/test_pipeline.py` drives one scripted question against an in-process HTTP
-  server and a scripted model reply through the `chat` seam `proxy_chat` occupies:
-  the two supported claims come back `QUOTED` / `PARAPHRASED` with the source URL
-  each was fetched from, the unsupported one lands under `## Open questions` as
-  `UNVERIFIED:` and never as a claim, the page round-trips through the wiki, and the
-  A2UI event validates against the surface catalog contract (`validate(...) == []`).
-  Model confidence rides on the result and is absent from the file on disk.
-- **R4 returns all three verdicts on the synthetic seed.** `can` (skill matches, tools suffice), `learn_first` (no skill but docs
-  reachable; and wiki coverage), `escalate` (nothing matches / allow-list too short).
-  (The in-run `RunMonitor` and `reopen` this batch built moved to hai-os; `--exclude`
-  on the `verdict` CLI is the reopen.)
-- **R5 rejects each violation class, named.** secret, curl-pipe-bash, undeclared-tool,
-  missing `# self-check:`, oversize (with the exact overage), plus P2's unknown-field
-  and oversize-list; a good skill passes both gates, and `size_violation` is the one
-  lint R2's `Wiki.lint` reuses.
-- **R8's install dry-run lists exactly the seed set, and every seed SKILL.md parses.**
-  The dry-run prints 100 paths whose top level is exactly `DECIDER.md`, `shelf/` and
-  the 28 skill directories — nothing else, nothing written (`seed/manuals/` is folded
-  into the three skills that carry a `reference.md`, so it is not a payload entry).
-  All 28 SKILL.md files parse with OpenJarvis's parser and pass both vetter gates, one
-  parametrized case each.
-- **KN1's fake-vault index excludes `Data Mining/`, and KN2's `hai-changes since`
-  lists the fake passes.** `test_data_mining_is_never_indexed` holds against a vault
-  fixture built under `tmp_path`; the console script, run on a throwaway review dir
-  with one write per kind, printed `identity (1) / proposal (1) / skill (1) / wiki (1)`
-  with the commit, date and `"<kind>: <note>"` subject of each.
+- **One question runs R1 → R2 page → R3 panel with every claim graded.** `tests/test_pipeline.py` drives one scripted question against an in-process HTTP server and a scripted model reply through the `chat` seam `proxy_chat` occupies: the two supported claims come back `QUOTED` / `PARAPHRASED` with the source URL each was fetched from, the unsupported one lands under `## Open questions` as `UNVERIFIED:` and never as a claim, the page round-trips through the wiki, and the A2UI event validates against the surface catalog contract (`validate(...) == []`). Model confidence rides on the result and is absent from the file on disk.
+- **R4 returns all three verdicts on the synthetic seed.** `can` (skill matches, tools suffice), `learn_first` (no skill but docs reachable; and wiki coverage), `escalate` (nothing matches / allow-list too short). (The in-run `RunMonitor` and `reopen` this batch built moved to hai-os; `--exclude` on the `verdict` CLI is the reopen.)
+- **R5 rejects each violation class, named.** secret, curl-pipe-bash, undeclared-tool, missing `# self-check:`, oversize (with the exact overage), plus P2's unknown-field and oversize-list; a good skill passes both gates, and `size_violation` is the one lint R2's `Wiki.lint` reuses.
+- **R8's install dry-run lists exactly the seed set, and every seed SKILL.md parses.** The dry-run prints 100 paths whose top level is exactly `DECIDER.md`, `shelf/` and the 28 skill directories — nothing else, nothing written (`seed/manuals/` is folded into the three skills that carry a `reference.md`, so it is not a payload entry). All 28 SKILL.md files parse with OpenJarvis's parser and pass both vetter gates, one parametrized case each.
+- **KN1's fake-vault index excludes `Data Mining/`, and KN2's `hai-changes since` lists the fake passes.** `test_data_mining_is_never_indexed` holds against a vault fixture built under `tmp_path`; the console script, run on a throwaway review dir with one write per kind, printed `identity (1) / proposal (1) / skill (1) / wiki (1)` with the commit, date and `"<kind>: <note>"` subject of each.
 
 ### What stays unverified
 
-- **No live web, no real model, no real vault, no real MCP plugin.** Everything above
-  runs on in-process fakes: an `http.server` for the web, a scripted reply for the
-  model at `:18701`, a `tmp_path` vault, a fake server built to the Local REST API
-  plugin's documented contract. A task's sandbox has its own network namespace, so a
-  service started outside it is unreachable — the first real run is the owner's, from
-  the runbook, in his own environment.
-- **`seed/install.sh` has only ever run `--dry-run`.** It is the one writer outside the
-  repo (`~/.agents/skills`) and its real run is his.
-- **`triggers` is parsed, never executed.** The field is validated and read back typed;
-  no lane runs a senses-bus event yet.
-- **Dispatch left this repo.** The managed-agents runner went around hai-context and
-  was deleted; the dispatcher is hai-os `background/dispatch.py`.
-- **Wiki re-verification is a cost estimate, not a re-fetch.** `lint` reports staleness
-  and prices the re-check; nothing re-reads a source.
-- **Two curated skills do not convert.** `diagnose-crash` and `omarchy` are symlinks into
-  an absent `/usr/share/omarchy`; `import_curated.py` reports them skipped, 25 of 27.
+- **No live web, no real model, no real vault, no real MCP plugin.** Everything above runs on in-process fakes: an `http.server` for the web, a scripted reply for the model at `:18701`, a `tmp_path` vault, a fake server built to the Local REST API plugin's documented contract. A task's sandbox has its own network namespace, so a service started outside it is unreachable — the first real run is the owner's, from the runbook, in his own environment.
+- **`seed/install.sh` has only ever run `--dry-run`.** It is the one writer outside the repo (`~/.agents/skills`) and its real run is his.
+- **`triggers` is parsed, never executed.** The field is validated and read back typed; no lane runs a senses-bus event yet.
+- **Dispatch left this repo.** The managed-agents runner went around hai-context and was deleted; the dispatcher is hai-os `background/dispatch.py`.
+- **Wiki re-verification is a cost estimate, not a re-fetch.** `lint` reports staleness and prices the re-check; nothing re-reads a source.
+- **Two curated skills do not convert.** `diagnose-crash` and `omarchy` are symlinks into an absent `/usr/share/omarchy`; `import_curated.py` reports them skipped, 25 of 27.
 
 ### What later batches may rely on
 
-- The context proxy is the only path to a local model (`synth.proxy_chat`, replaced in
-  tests by the `chat` seam); no lane in this repo talks to a model any other way.
-- Every fetched page and search result carries `taint.EXTERNAL` from entry, and Code
-  Mode's broker re-applies capabilities, taint and the approval gate to every inner
-  call, so a program cannot launder a tool call past them.
-- `verdict.decide` is the single escalation contract (`can` / `learn_first` /
-  `escalate`, observables only, model confidence held as an annotation no branch
-  reads). E7's router hook and B7's cloud upstream consume this verdict; neither
-  should re-derive one.
-- `review.ReviewDir` is the one background-pass mechanism: R2 drafts, R4 staged skills,
-  AL2 identity drafts and BG1 proposals all commit through `write(kind, ...)` and are
-  queryable with `hai-changes since`.
-- `vetter.vet_static` + `vet_frontmatter` + `size_violation` are the shared gates; a
-  new writer of skills calls them rather than adding a check of its own.
-- `skills.Library` / `KNOWN_FRONTMATTER_FIELDS` is the agentskills.io schema as this
-  repo reads it, and `seed/` is the library the system starts from.
+- The context proxy is the only path to a local model (`synth.proxy_chat`, replaced in tests by the `chat` seam); no lane in this repo talks to a model any other way.
+- Every fetched page and search result carries `taint.EXTERNAL` from entry, and Code Mode's broker re-applies capabilities, taint and the approval gate to every inner call, so a program cannot launder a tool call past them.
+- `verdict.decide` is the single escalation contract (`can` / `learn_first` / `escalate`, observables only, model confidence held as an annotation no branch reads). E7's router hook and B7's cloud upstream consume this verdict; neither should re-derive one.
+- `review.ReviewDir` is the one background-pass mechanism: R2 drafts, R4 staged skills, AL2 identity drafts and BG1 proposals all commit through `write(kind, ...)` and are queryable with `hai-changes since`.
+- `vetter.vet_static` + `vet_frontmatter` + `size_violation` are the shared gates; a new writer of skills calls them rather than adding a check of its own.
+- `skills.Library` / `KNOWN_FRONTMATTER_FIELDS` is the agentskills.io schema as this repo reads it, and `seed/` is the library the system starts from.
 
 ### Decisions only the owner can take
 
-- **When the seed library is installed for real**, and whether `~/.agents/skills` is the
-  root (`install.sh` writes there today) — it overlaps his existing curated set.
-- **Whether the two skipped curated skills matter.** `diagnose-crash` and `omarchy`
-  need `/usr/share/omarchy` present; re-import after installing it, or drop them.
-- **The first real-corpus and real-vault runs**, including pointing `vault.py` at
-  `~/Documents/vault` and the Obsidian Local REST API bearer token. No task may hold
-  a credential.
-- **`publish:` stays a metadata field the index never filters on** — the loci gate is
-  his alone; changing that would make the connector a second silent publish switch.
-- **Merging this into whatever consumes it** (router hook, background lane) and the
-  push of this repo: tasks commit locally only.
+- **When the seed library is installed for real**, and whether `~/.agents/skills` is the root (`install.sh` writes there today) — it overlaps his existing curated set.
+- **Whether the two skipped curated skills matter.** `diagnose-crash` and `omarchy` need `/usr/share/omarchy` present; re-import after installing it, or drop them.
+- **The first real-corpus and real-vault runs**, including pointing `vault.py` at `~/Documents/vault` and the Obsidian Local REST API bearer token. No task may hold a credential.
+- **`publish:` stays a metadata field the index never filters on** — the loci gate is his alone; changing that would make the connector a second silent publish switch.
+- **Merging this into whatever consumes it** (router hook, background lane) and the push of this repo: tasks commit locally only.

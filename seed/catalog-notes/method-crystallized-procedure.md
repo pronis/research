@@ -7,6 +7,4 @@ undo: "delete the script; the instructions it replaced are in its header"
 detect: [shelf]
 ---
 
-A strong pass lays a pathway and cheap execution follows it. The test for
-crystallizing is repetition plus stability; a script with no self-check rots
-silently and is not done.
+A strong pass lays a pathway and cheap execution follows it. The test for crystallizing is repetition plus stability; a script with no self-check rots silently and is not done.

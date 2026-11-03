@@ -5,5 +5,4 @@ install: "cp -r seed/skills/verify-before-claim ~/.claude/skills/verify-before-c
 undo: "rm -rf ~/.claude/skills/verify-before-claim"
 ---
 
-An agent reporting a prediction as a result is the failure that costs the most to
-undo, because the wrong fact is re-read as settled every session after.
+An agent reporting a prediction as a result is the failure that costs the most to undo, because the wrong fact is re-read as settled every session after.

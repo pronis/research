@@ -6,6 +6,4 @@ install: "put every generated artifact in a directory the generator wipes, and e
 undo: "merge the two directories back; the next generator run shows why that was the wrong shape"
 ---
 
-Anything regenerated from a machine deletes its destination first. Hand-written
-reasoning survives only by living outside that tree — this catalog is the shape,
-and `../import_curated.py` is where the lesson was learned.
+Anything regenerated from a machine deletes its destination first. Hand-written reasoning survives only by living outside that tree — this catalog is the shape, and `../import_curated.py` is where the lesson was learned.
