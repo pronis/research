@@ -15,6 +15,7 @@ from hai_research.synth import (
     SOURCE_CHARS,
     Draft,
     SynthError,
+    SynthTimeout,
     build_prompt,
     clean_links,
     parse_drafts,
@@ -351,3 +352,27 @@ def test_proxy_chat_names_its_lane_as_the_task(make_server):
         proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
         headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
     assert headers["x-hai-task"] == "research"
+
+
+def test_the_model_call_timeout_is_a_setting_read_at_call_time(monkeypatch):
+    seen = []
+
+    def urlopen(request, timeout):
+        seen.append(timeout)
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+    def chat():
+        proxy_chat([{"role": "user", "content": "x"}], token="t")
+
+    monkeypatch.delenv("HAI_RESEARCH_MODEL_TIMEOUT_S", raising=False)
+    with pytest.raises(SynthTimeout):
+        chat()
+    monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "7")
+    with pytest.raises(SynthTimeout):
+        chat()
+    # 735 tokens at 6 tokens/s is ~123 s, plus a 60 s read of the prompt.
+    assert seen == [240.0, 7.0] and seen[0] >= 123 + 60
+    monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "0")
+    with pytest.raises(SynthError, match="above 0"):
+        chat()

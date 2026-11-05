@@ -75,7 +75,10 @@ RESEARCH = "research"
 # On such a box every caller already holds this secret, so nothing is widened.
 DEFAULT_TOKEN_FILE = "~/.config/hai/token"
 DEFAULT_MODEL = "local"
-DEFAULT_TIMEOUT = 120.0
+# Per model call. The local model writes about 6 tokens/s on a Vulkan build:
+# a 735-token digest is ~125 s, plus a ~60 s read of the prompt; 240 s leaves margin.
+DEFAULT_TIMEOUT = 240.0
+TIMEOUT_ENV = "HAI_RESEARCH_MODEL_TIMEOUT_S"
 DEFAULT_MAX_SOURCES = 3
 # Every source costs one model call (tens of seconds on this box's Vulkan
 # build), so this cap bounds a run's wall clock; the window is bounded anyway.
@@ -197,6 +200,10 @@ class SynthError(Exception):
     """The synthesis could not be run, or the model did not answer usably."""
 
 
+class SynthTimeout(SynthError):
+    """The proxy was reached but the model did not finish inside the call's time."""
+
+
 @dataclass(frozen=True)
 class Draft:
     """One claim as the model returned it — unverified by construction."""
@@ -229,6 +236,8 @@ class ResearchResult:
     selection: str = "fixed"
     skipped: dict[str, str] = field(default_factory=dict)
     stopped: dict[str, int] = field(default_factory=dict)
+    # URLs read whose digest call timed out, so no claim of theirs is in the page.
+    dropped: list[str] = field(default_factory=list)
     # The depth that ran and, for ``extended``, the sub-questions the web was read
     # under (just the question when the model gave none usable).
     depth: str = "normal"
@@ -248,6 +257,8 @@ class PlaceReport:
     confidence: dict[str, float] = field(default_factory=dict)
     authority: list[int] = field(default_factory=list)
     bad_reply: SynthError | None = None
+    # Sources read whose digest call timed out: their text never reached the report.
+    dropped: list[str] = field(default_factory=list)
     # Sources in a row, up to now, that added no new verified claim.
     quiet: int = 0
     stopped: bool = False
@@ -321,7 +332,7 @@ def proxy_chat(
     base_url: str | None = None,
     model: str = DEFAULT_MODEL,
     token: str | None = None,
-    timeout: float = DEFAULT_TIMEOUT,
+    timeout: float | None = None,
     escalate: str | None = None,
     escalate_reason: str = "",
 ) -> str:
@@ -331,6 +342,10 @@ def proxy_chat(
     the call to that pinned cloud model instead of the local one, under its caps.
     """
     base_url = base_url or os.environ.get(PROXY_ENV) or DEFAULT_PROXY
+    if timeout is None:
+        timeout = _setting(TIMEOUT_ENV, DEFAULT_TIMEOUT)
+        if timeout <= 0:
+            raise SynthError(f"{TIMEOUT_ENV} must be above 0, got {timeout}")
     # No `enable_thinking`: whether the local model thinks here is the owner's research
     # switch, which hai-context applies, retrying once without thinking a reply that
     # thinking left empty (hai-os DECISIONS D.110).
@@ -363,7 +378,11 @@ def proxy_chat(
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             payload = json.loads(response.read())
     except (urllib.error.URLError, OSError, ValueError) as exc:
-        raise SynthError(f"context proxy at {base_url} did not answer: {exc}") from exc
+        # A slow model is not a dead proxy: the first leaves the run its other sources.
+        slow = TimeoutError in (type(exc), type(getattr(exc, "reason", None)))
+        raise (SynthTimeout if slow else SynthError)(
+            f"context proxy at {base_url} did not answer: {exc}"
+        ) from exc
     try:
         choice = payload["choices"][0]
         content = choice["message"]["content"]
@@ -684,15 +703,22 @@ def _place_run(
     for source in pages:
         report.sources.append(source)
         # A proxy that does not answer ends the run; it would fail every step.
-        reply = chat(
-            build_prompt(
-                question,
-                report.sources,
-                digest=report.digest,
-                claims=report.claims,
-                pages=wiki_pages,
+        # A call that only ran out of time costs this source, as an unreadable reply does.
+        try:
+            reply = chat(
+                build_prompt(
+                    question,
+                    report.sources,
+                    digest=report.digest,
+                    claims=report.claims,
+                    pages=wiki_pages,
+                )
             )
-        )
+        except SynthTimeout as exc:
+            report.bad_reply = exc
+            report.dropped.append(source.url)
+            report.quiet += 1
+            continue
         try:
             step_digest, step_links, drafts = parse_drafts(reply)
         except SynthError as exc:
@@ -1090,4 +1116,5 @@ def research(
         },
         depth=depth,
         angles=angles,
+        dropped=[url for report in reports for url in report.dropped],
     )

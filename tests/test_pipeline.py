@@ -8,13 +8,15 @@ reply through the same ``chat`` seam ``proxy_chat`` occupies at :18701.
 from __future__ import annotations
 
 import json
+import time
+from functools import partial
 from http.server import BaseHTTPRequestHandler
 
 import pytest
 
 from hai_research.panel import custom_event, validate
 from hai_research.polite import RateLimiter
-from hai_research.synth import HUB_LINK, PRESENT_PROMPT, SynthError, research
+from hai_research.synth import HUB_LINK, PRESENT_PROMPT, SynthError, proxy_chat, research
 from hai_research.wiki import PARAPHRASED, QUOTED, Page, Wiki
 
 QUESTION = "what replaced flake8 and isort in python linting"
@@ -285,6 +287,43 @@ def test_one_unreadable_reply_costs_its_source_not_the_report(make_server, tmp_p
         result = run(base_url, Wiki(tmp_path / "review"), chat=scripted("not json", STEP_2))
     assert [c.text for c in result.page.claims] == [ISORT_CLAIM]
     assert result.page.claims[0].source_url == f"{base_url}/isort"
+
+
+class SlowSecondDigest(BaseHTTPRequestHandler):
+    """A model that digests the first source, outlasts the call on the second, then presents."""
+
+    steps = 0
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if body["messages"][0]["content"] == PRESENT_PROMPT:
+            reply = PRESENTED
+        else:
+            type(self).steps += 1
+            if type(self).steps == 2:
+                time.sleep(1.0)
+            reply = STEP_1 if type(self).steps == 1 else STEP_2
+        self.send_response(200)
+        self.end_headers()
+        try:
+            self.wfile.write(json.dumps({"choices": [{"message": {"content": reply}}]}).encode())
+        except OSError:
+            pass  # the client hung up on the slow digest
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_digest_that_outlasts_the_call_costs_its_source_not_the_run(
+    make_server, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "0.4")
+    SlowSecondDigest.steps = 0
+    with make_server(SlowSecondDigest) as model, make_server(WebHandler) as base_url:
+        chat = partial(proxy_chat, base_url=model, token="t")
+        result = run(base_url, Wiki(tmp_path / "review"), chat=chat)
+    assert [c.text for c in result.page.claims] == [RUFF_CLAIM]
+    assert result.dropped == [f"{base_url}/isort"]
 
 
 @pytest.mark.parametrize("count", [0, 13])
