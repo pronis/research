@@ -222,6 +222,7 @@ def _ask(
         "stopped": result.stopped,
         "depth": result.depth,
         "angles": result.angles,
+        "dropped": result.dropped,
     }
 
 
