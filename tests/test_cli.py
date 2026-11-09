@@ -345,3 +345,29 @@ def test_the_run_record_and_result_say_which_selection_ran_and_what_it_skipped(
     row = [json.loads(line) for line in cli.RUNS.read_text().splitlines()][-1]
     assert row["selection"] == "evidence" and row["skipped"] == {"web": "strong local"}
     assert row["stopped"] == {"code": 2} and row["where"] == ["code"]
+
+
+def test_search_prints_the_hits_web_search_returns(monkeypatch, capsys):
+    """The door's fallback when its SearXNG fails: the same chain `ask` searches with."""
+    from hai_research import cli
+    from hai_research.search import SearchResult
+
+    seen = {}
+
+    def fake(query, *, max_results):
+        seen.update(query=query, max_results=max_results)
+        return [SearchResult("Le Soir", "https://www.lesoir.be/", "Actualités")]
+
+    monkeypatch.setattr(cli, "web_search", fake)
+    rc = main(["search", "--max-results", "5", "--", "-actualités belges"])
+
+    assert rc == 0
+    assert seen == {"query": "-actualités belges", "max_results": 5}
+    assert json.loads(capsys.readouterr().out) == {
+        "results": [{"title": "Le Soir", "url": "https://www.lesoir.be/", "snippet": "Actualités"}]
+    }
+
+
+def test_search_refuses_a_result_count_out_of_range(capsys):
+    assert main(["search", "--max-results", "0", "x"]) == 1
+    assert "max-results" in json.loads(capsys.readouterr().out)["error"]

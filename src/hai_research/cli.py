@@ -33,6 +33,7 @@ from typing import Any
 
 from .panel import panel
 from .review import ReviewDir
+from .search import web_search
 from .synth import (
     DEFAULT_MAX_SOURCES,
     DEFAULT_WHERE,
@@ -294,6 +295,15 @@ def _build_parser() -> argparse.ArgumentParser:
         " (default: HAI_RESEARCH_SELECTION, else evidence)",
     )
 
+    search = sub.add_parser(
+        "search",
+        help="web search only, no model: SearXNG when HAI_RESEARCH_SEARXNG_URL is set, ddgs"
+        " otherwise or when it fails (the guest door's fallback)",
+    )
+    search.add_argument("query")
+    search.add_argument("--max-results", type=int, default=10, help="1-50")
+    search.set_defaults(wiki=None)
+
     draft = sub.add_parser(
         "skill-draft",
         parents=[wiki_parent],
@@ -418,6 +428,13 @@ def cmd_skill_draft(
     }
 
 
+def cmd_search(query: str, max_results: int) -> dict[str, Any]:
+    if not 1 <= max_results <= 50:
+        raise ValueError("--max-results must be 1 to 50")
+    hits = web_search(query, max_results=max_results)
+    return {"results": [{"title": h.title, "url": h.url, "snippet": h.snippet} for h in hits]}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     wiki_root = args.wiki if args.wiki is not None else DEFAULT_WIKI
@@ -431,6 +448,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("no docs: pass --doc, or --from-page with a cited page")
             print(json.dumps(cmd_skill_draft(
                 args.root, args.task, docs, chat=_draft_chat(args.escalate))))
+            return 0
+        if args.command == "search":
+            print(json.dumps(cmd_search(args.query, args.max_results)))
             return 0
         if args.command == "verdict":
             print(json.dumps(cmd_verdict(args, wiki_root)))
