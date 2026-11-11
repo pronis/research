@@ -817,14 +817,22 @@ def present(
     nothing then, so no page is written that this layer did not present.
     """
     messages, ids = present_prompt(question, reports)
-    reply = chat(messages)
-    try:
-        data = _first_json(reply)
-    except ValueError as exc:
-        raise SynthError(f"presenter reply was not JSON: {exc}") from exc
-    digest = data.get("digest") if isinstance(data, dict) else None
-    if not isinstance(digest, str) or not digest.strip():
-        raise SynthError("presenter reply carried no digest")
+    # Asked twice at most: one empty or garbled reply (seen 2026-11-11 on a lent run,
+    # cause not recorded) would otherwise throw away every page the run read.
+    for _ in range(2):
+        reply = chat(messages)
+        try:
+            data = _first_json(reply)
+        except ValueError as exc:
+            failure = SynthError(f"presenter reply was not JSON: {exc}")
+            failure.__cause__ = exc
+            continue
+        digest = data.get("digest") if isinstance(data, dict) else None
+        if isinstance(digest, str) and digest.strip():
+            break
+        failure = SynthError("presenter reply carried no digest")
+    else:
+        raise failure
     order = data.get("order")
     chosen = [
         claim_id

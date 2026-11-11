@@ -39,6 +39,8 @@ class Model:
     def __call__(self, messages):
         self.calls.append(messages)
         if messages[0]["content"] == PRESENT_PROMPT:
+            if isinstance(self.present_reply, list):
+                return self.present_reply.pop(0)
             if self.present_reply is not None:
                 return self.present_reply
             return json.dumps({"digest": "Presented answer.", "order": []})
@@ -113,9 +115,20 @@ def test_the_page_digest_and_order_come_from_the_presenter_alone(tmp_path):
 )
 def test_a_presenter_without_a_digest_fails_the_run_and_saves_nothing(tmp_path, reply):
     wiki = Wiki(tmp_path)
+    model = Model(reply)
     with pytest.raises(SynthError, match="presenter"):
-        research(QUESTION, wiki=wiki, slug="gateway", where=["code"], chat=Model(reply))
+        research(QUESTION, wiki=wiki, slug="gateway", where=["code"], chat=model)
     assert not wiki.path("gateway").exists()
+    assert len(model.presents()) == 2
+
+
+@pytest.mark.parametrize("bad", ["", json.dumps({"digest": ""})])
+def test_one_unusable_presenter_reply_is_asked_again_and_the_run_kept(tmp_path, bad):
+    # 2026-11-11: an empty presenter reply ended a 3-minute lent run that had 29 claims.
+    model = Model([bad, json.dumps({"digest": "Second try.", "order": []})])
+    result = research(QUESTION, wiki=Wiki(tmp_path), where=["code"], chat=model)
+    assert result.page.digest == "Second try."
+    assert len(model.presents()) == 2
 
 
 def test_the_critic_never_sees_a_local_place(tmp_path):
