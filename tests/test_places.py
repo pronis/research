@@ -165,3 +165,29 @@ def test_a_claim_kept_at_one_step_is_not_also_unverified_from_another():
     )
     assert [c.text for c in report.claims] == [text]
     assert report.unverified == []
+
+
+def test_each_step_is_printed_as_it_happens_only_when_asked(tmp_path, monkeypatch, capsys):
+    """A run showed one fixed line for 24 minutes while every source timed out
+    (2026-11-11): with ``HAI_RESEARCH_PROGRESS`` set, each step reaches stderr at once."""
+    research(QUESTION, wiki=Wiki(tmp_path / "quiet"), where=["code"], chat=Model())
+    assert capsys.readouterr().err == ""
+
+    monkeypatch.setenv("HAI_RESEARCH_PROGRESS", "1")
+    model = Model()
+
+    def slow_docs(messages):
+        if TEXT["docs"] in messages[-1]["content"]:
+            raise synth.SynthTimeout("context proxy did not answer: timed out")
+        return model(messages)
+
+    research(QUESTION, wiki=Wiki(tmp_path / "loud"), where=["code", "docs"], chat=slow_docs)
+    assert capsys.readouterr().err.splitlines() == [
+        "progress: Searching our code",
+        "progress: Reading file:///code/note.md",
+        "progress: 1 new claim from file:///code/note.md",
+        "progress: Searching our documents",
+        "progress: Reading file:///docs/note.md",
+        "progress: Dropped file:///docs/note.md: context proxy did not answer: timed out",
+        "progress: Writing the report from 1 claim",
+    ]

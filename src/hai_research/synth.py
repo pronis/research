@@ -50,6 +50,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
@@ -78,6 +79,10 @@ DEFAULT_MODEL = "local"
 #: The model the box's owner picked (hai-surface sets it from the header pick, read when
 #: called): a friend's or a model box's name, else this box's own card answers.
 MODEL_ENV = "HAI_RESEARCH_MODEL"
+#: Set (hai-surface does) to print each step on stderr as it happens, so a run's window can
+#: show it live; unset, stderr carries only errors, as other callers read it.
+PROGRESS_ENV = "HAI_RESEARCH_PROGRESS"
+PROGRESS_PREFIX = "progress: "
 # Per model call. The local model writes about 6 tokens/s on a Vulkan build:
 # a 735-token digest is ~125 s, plus a ~60 s read of the prompt; 240 s leaves margin.
 DEFAULT_TIMEOUT = 240.0
@@ -327,6 +332,12 @@ def _extra_headers() -> dict[str, str]:
     ):
         raise SynthError(f"{HEADERS_ENV} must be a JSON object of text to text")
     return data
+
+
+def progress(text: str) -> None:
+    """One step of the run, on stderr at once, when ``PROGRESS_ENV`` asks for it."""
+    if os.environ.get(PROGRESS_ENV):
+        print(PROGRESS_PREFIX + " ".join(text.split()), file=sys.stderr, flush=True)
 
 
 def proxy_chat(
@@ -666,8 +677,10 @@ def _web_sources(
         if critic
         else max(DEFAULT_MAX_RESULTS, 2 * max_sources)
     )
+    progress(f"Searching the web: {question}")
     results = web_search(question, **{"max_results": wanted, **(search_kwargs or {})})
     results = [r for r in results if r.url not in skip]
+    progress(f"{len(results)} results found")
     reasons: dict[str, str] = {}
     critic_error: str | None = None
     if critic and results:
@@ -706,6 +719,7 @@ def _place_run(
     authority = [max_sources - i for i in range(max_sources)]
     for source in pages:
         report.sources.append(source)
+        progress(f"Reading {source.url}")
         # A proxy that does not answer ends the run; it would fail every step.
         # A call that only ran out of time costs this source, as an unreadable reply does.
         try:
@@ -722,12 +736,14 @@ def _place_run(
             report.bad_reply = exc
             report.dropped.append(source.url)
             report.quiet += 1
+            progress(f"Dropped {source.url}: {exc}")
             continue
         try:
             step_digest, step_links, drafts = parse_drafts(reply)
         except SynthError as exc:
             report.bad_reply = exc  # one unreadable reply costs this source, not the report
             report.quiet += 1
+            progress(f"Unreadable reply for {source.url}")
         else:
             new, step_unverified, step_confidence = verify(
                 drafts, report.sources, authority=authority
@@ -746,8 +762,10 @@ def _place_run(
             report.confidence.update(step_confidence)
             report.digest = step_digest or report.digest
             report.links += [link for link in step_links if link not in report.links]
+            progress(f"{added} new claim{'' if added == 1 else 's'} from {source.url}")
         if len(report.sources) < max_sources and stop(report, len(report.sources)):
             report.stopped = True
+            progress(f"Enough evidence from {PLACE_NAMES[place]}, moving on")
             break
     report.authority = authority[: len(report.sources)]
     # A step that restates a kept claim with a bad citation must not list it as unsupported too.
@@ -1027,7 +1045,12 @@ def research(
     place_errors: dict[str, str] = {}
     reports: list[PlaceReport] = []
     run_places, skipped = chosen.places(question, where, where_given, local_roots)
-    angles = split_angles(question, chat) if depth == EXTENDED and WEB in run_places else []
+    angles: list[str] = []
+    if depth == EXTENDED and WEB in run_places:
+        progress("Splitting the question into angles")
+        angles = split_angles(question, chat)
+    if angles:
+        progress(f"{len(angles)} angles: " + "; ".join(angles))
     read_urls: set[str] = set()
     for place in run_places:
         # (what this pass asks, the angle it is labelled with)
@@ -1048,6 +1071,7 @@ def research(
                 reasons.update(pass_reasons)
                 critic_error = critic_error or pass_error
             else:
+                progress(f"Searching {PLACE_NAMES[place]}")
                 try:
                     pages = read_local(place, ask, max_sources=max_sources, roots=local_roots)
                 except LocalError as exc:
@@ -1067,6 +1091,8 @@ def research(
         bad = next((r.bad_reply for r in reversed(reports) if r.bad_reply), None)
         detail = f" (last unreadable reply: {bad})" if bad else ""
         raise SynthError(f"no claim in the synthesis was tied to a fetched source{detail}")
+    kept = sum(len(r.claims) for r in reports)
+    progress(f"Writing the report from {kept} claim{'' if kept == 1 else 's'}")
     digest, claims = present(question, [r for r in reports if r.claims], chat)
     proposed = clean_links(
         [link for report in reports for link in report.links],
