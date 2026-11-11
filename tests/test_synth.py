@@ -376,3 +376,27 @@ def test_the_model_call_timeout_is_a_setting_read_at_call_time(monkeypatch):
     monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "0")
     with pytest.raises(SynthError, match="above 0"):
         chat()
+
+
+def test_the_model_is_the_owners_pick_read_at_call_time(monkeypatch):
+    """A box whose owner picked a friend's model asked its own card for every research
+    step instead, and each timed out (2026-11-11): the pick reaches the lane as a setting."""
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(json.loads(request.data)["model"])
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", urlopen)
+
+    def chat():
+        with pytest.raises(SynthTimeout):
+            proxy_chat([{"role": "user", "content": "x"}], token="t")
+
+    monkeypatch.delenv("HAI_RESEARCH_MODEL", raising=False)
+    chat()
+    monkeypatch.setenv("HAI_RESEARCH_MODEL", "shared/hai/Qwen3.6-35B-A3B")
+    chat()
+    monkeypatch.setenv("HAI_RESEARCH_MODEL", "  ")
+    chat()
+    assert sent == ["local", "shared/hai/Qwen3.6-35B-A3B", "local"]

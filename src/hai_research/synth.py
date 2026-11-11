@@ -75,6 +75,9 @@ RESEARCH = "research"
 # On such a box every caller already holds this secret, so nothing is widened.
 DEFAULT_TOKEN_FILE = "~/.config/hai/token"
 DEFAULT_MODEL = "local"
+#: The model the box's owner picked (hai-surface sets it from the header pick, read when
+#: called): a friend's or a model box's name, else this box's own card answers.
+MODEL_ENV = "HAI_RESEARCH_MODEL"
 # Per model call. The local model writes about 6 tokens/s on a Vulkan build:
 # a 735-token digest is ~125 s, plus a ~60 s read of the prompt; 240 s leaves margin.
 DEFAULT_TIMEOUT = 240.0
@@ -330,7 +333,7 @@ def proxy_chat(
     messages: list[dict[str, str]],
     *,
     base_url: str | None = None,
-    model: str = DEFAULT_MODEL,
+    model: str | None = None,
     token: str | None = None,
     timeout: float | None = None,
     escalate: str | None = None,
@@ -342,6 +345,7 @@ def proxy_chat(
     the call to that pinned cloud model instead of the local one, under its caps.
     """
     base_url = base_url or os.environ.get(PROXY_ENV) or DEFAULT_PROXY
+    model = model or os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
     if timeout is None:
         timeout = _setting(TIMEOUT_ENV, DEFAULT_TIMEOUT)
         if timeout <= 0:
