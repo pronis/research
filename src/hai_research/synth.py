@@ -47,12 +47,15 @@ kept, after the ones it ordered.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from functools import partial
@@ -197,11 +200,56 @@ ANGLES_PROMPT = (
     "You split a research question into 2 to 4 sub-questions, each an angle that a "
     "separate web search would cover. Pick the angles that fit the question: "
     "definitions and background, the current state and the numbers, opposing views "
-    "or limits, the practical how-to. Each sub-question must stand alone as a search "
+    "or limits, the practical how-to. When the question is about a product, project or "
+    "tool, one angle asks what others say about it (reviews, comparisons, criticism), "
+    "not what its own site says. Each sub-question must stand alone as a search "
     "query, differ from the others, and be in the language of the question.\n"
     "Reply with one JSON object, no prose, no code fence:\n"
     '{"angles": ["sub-question", ...]}'
 )
+
+
+#: Pages read from one site before its other results wait behind every other site's.
+PER_SITE_ENV = "HAI_RESEARCH_PER_SITE"
+DEFAULT_PER_SITE = 2
+
+
+def _site(url: str) -> str:
+    """The site a page is on: `docs.ruff.rs` and `www.ruff.rs` are both `ruff.rs`.
+
+    shortcut: the last two labels, so `bbc.co.uk` reads `co.uk`; use the public suffix
+    list if a run ever groups unrelated sites that way.
+    """
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    try:
+        ipaddress.ip_address(host)
+        return host
+    except ValueError:
+        return ".".join(host.split(".")[-2:])
+
+
+def spread_sites(
+    results: Sequence[SearchResult], read: Collection[str], per_site: int
+) -> list[SearchResult]:
+    """`results` with each site's pages past `per_site` (counting the pages already
+    `read`) moved to the back, in order: a search about a product otherwise reads mostly
+    its own site. Nothing is dropped, so a question only one site answers still reads it."""
+    counts = Counter(_site(url) for url in read)
+    first: list[SearchResult] = []
+    later: list[SearchResult] = []
+    for result in results:
+        site = _site(result.url)
+        (first if counts[site] < per_site else later).append(result)
+        counts[site] += 1
+    return first + later
+
+
+def resolve_per_site() -> int:
+    """``HAI_RESEARCH_PER_SITE`` (default 2); 0 turns the spread off; not a number keeps 2."""
+    try:
+        return max(0, int(os.environ.get(PER_SITE_ENV, DEFAULT_PER_SITE)))
+    except ValueError:
+        return DEFAULT_PER_SITE
 
 
 class SynthError(Exception):
@@ -695,6 +743,8 @@ def _web_sources(
             reasons = {r.url: why for r, why in ranked}
         except SynthError as exc:
             critic_error = str(exc)  # search order stands; the run does not depend on the critic
+    if per_site := resolve_per_site():
+        results = spread_sites(results, skip, per_site)
     return _read_sources(results, max_sources=max_sources, limiter=limiter), reasons, critic_error
 
 

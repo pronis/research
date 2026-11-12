@@ -384,3 +384,41 @@ def test_the_cli_refuses_an_unknown_depth():
     with pytest.raises(SystemExit):
         _build_parser().parse_args(["ask", "q", "--depth", "deep"])
 
+
+
+# --- many sites ------------------------------------------------------------------
+
+
+def test_a_site_read_twice_waits_behind_the_other_sites(make_server, monkeypatch):
+    """A deep research on a product read mostly the project's own site and restated its
+    README (2026-11-11): past two pages from one site, its other pages go to the back."""
+    monkeypatch.delenv(synth.PER_SITE_ENV, raising=False)
+    asked: list[str] = []
+    model = Model()
+    with make_server(WebHandler) as base:
+        other = base.replace("127.0.0.1", "localhost")
+        assert other != base
+
+        def search_fn(query, **kwargs):
+            asked.append(query)
+            return [{"title": u, "href": u, "body": u}
+                    for u in (f"{base}/a", f"{base}/b", f"{base}/c", f"{other}/a")]
+
+        research(QUESTION, chat=model, max_sources=3, where=["web"], limiter=RateLimiter(0),
+                 search_kwargs={"search_fn": search_fn, "limiter": RateLimiter(0)})
+    assert model.steps == [f"{base}/a", f"{base}/b", f"{other}/a"]
+
+
+def test_one_site_alone_is_still_read_whole():
+    results = [synth.SearchResult(title="", url=f"https://docs.ruff.rs/{n}", snippet="")
+               for n in "abc"]
+    assert synth.spread_sites(results, set(), 2) == results
+    # docs.ruff.rs and www.ruff.rs are one site; a page an earlier angle read counts.
+    mixed = [*results, synth.SearchResult(title="", url="https://astral.sh/x", snippet="")]
+    assert [r.url for r in synth.spread_sites(mixed, {"https://www.ruff.rs/y"}, 2)] == [
+        "https://docs.ruff.rs/a", "https://astral.sh/x", "https://docs.ruff.rs/b",
+        "https://docs.ruff.rs/c"]
+
+
+def test_the_angles_ask_what_others_say_about_a_product():
+    assert "reviews" in ANGLES_PROMPT and "comparisons" in ANGLES_PROMPT
