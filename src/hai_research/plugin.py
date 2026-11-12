@@ -1,7 +1,8 @@
 """The module name the engine's plugin loader imports: ``hai_research.plugin``.
 
 Importing it registers the `research` and `research_private` tools in
-``ToolRegistry``. Add it to the
+``ToolRegistry``, and `vault_find` and `vault_read`, Talk's quick look into the
+vault (`vault.py`). Add it to the
 engine's config as::
 
     [plugins]
@@ -37,6 +38,7 @@ from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
+from . import local, vault
 from .skills import Library, LibraryError, tokens
 from .verdict import Decision, Task, Verdict, audit_line, decide
 from .wiki import Wiki
@@ -436,7 +438,8 @@ class PrivateResearchTool(ResearchTool):
             description=(
                 "Search the owner's private notes (their personal vault) and write a cited"
                 " page that stays on this machine. Use it only when the answer is in their"
-                " own notes. Call it directly, without asking first: calling it shows the"
+                " own notes and vault_find's names did not lead to it. Call it directly,"
+                " without asking first: calling it shows the"
                 " owner an approval card, and nothing is read until they approve it."
             ),
             parameters={**spec.parameters, "properties": properties},
@@ -460,8 +463,151 @@ class PrivateResearchTool(ResearchTool):
         return self._started(question, sources, (VAULT,), "approved by the owner")
 
 
+def _number(params: dict, key: str, default: int) -> int | None:
+    raw = params.get(key, default)
+    if raw is None:
+        return default
+    if isinstance(raw, bool):
+        return None
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+@ToolRegistry.register("vault_find")
+class VaultFindTool(BaseTool):
+    """Note names in the owner's private vault; never a note's text but the vault's own map."""
+
+    tool_id = "vault_find"
+
+    def __init__(self, root: Path | None = None) -> None:
+        self._root = root
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name=self.tool_id,
+            description=(
+                "Find notes in the owner's private vault (their own notes: journal, work,"
+                " projects, plans, people) by name. Called with no words, it returns the"
+                " vault's map and its folders: start there to learn where things live. With"
+                " words, it lists matching note names and when each last changed; with"
+                " inside=true, the notes whose text holds the words. It never shows a note's"
+                " text: open one with vault_read."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": (
+                            "Words naming the subject, e.g. a project, person or month."
+                            " Empty: the map."
+                        ),
+                    },
+                    "folder": {
+                        "type": "string",
+                        "description": (
+                            "Only look inside this folder of the vault, as the map names it."
+                        ),
+                    },
+                    "inside": {
+                        "type": "boolean",
+                        "description": (
+                            "Match the words in the notes' text instead of their names"
+                            " (default false)."
+                        ),
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": vault.LIST_MAX,
+                        "description": f"How many names to list (default {vault.LIST_DEFAULT}).",
+                    },
+                },
+            },
+            category="memory",
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        limit = _number(params, "limit", vault.LIST_DEFAULT)
+        if limit is None:
+            return ToolResult(
+                tool_name=self.tool_id, content="limit must be a whole number", success=False
+            )
+        root = self._root or local._vault_root()
+        text = vault.find(root, str(params.get("query") or ""), str(params.get("folder") or ""),
+                          limit, params.get("inside") is True)
+        return ToolResult(tool_name=self.tool_id, content=text, success=True)
+
+
+@ToolRegistry.register("vault_read")
+class VaultReadTool(BaseTool):
+    """One note of the owner's private vault, only after the owner approves this call."""
+
+    tool_id = "vault_read"
+
+    def __init__(self, root: Path | None = None) -> None:
+        self._root = root
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name=self.tool_id,
+            description=(
+                "Read one note of the owner's private vault, by the path vault_find listed."
+                " Call it directly, without asking first: calling it shows the owner an"
+                " approval card, and nothing is read until they approve it. Long notes come"
+                " in parts: the reply says which start to ask for next."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": (
+                            "The note's path inside the vault, exactly as vault_find listed it."
+                        ),
+                    },
+                    "start": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": (
+                            "Character to start from (default 0), for the next part of a"
+                            " long note."
+                        ),
+                    },
+                    "max_chars": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": vault.READ_MAX,
+                        "description": f"How much to read (default {vault.READ_CHARS}).",
+                    },
+                },
+                "required": ["path"],
+            },
+            category="memory",
+            requires_confirmation=True,
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        start = _number(params, "start", 0)
+        size = _number(params, "max_chars", vault.READ_CHARS)
+        if start is None or size is None:
+            return ToolResult(
+                tool_name=self.tool_id, content="start and max_chars must be whole numbers",
+                success=False,
+            )
+        root = self._root or local._vault_root()
+        ok, text = vault.read(root, str(params.get("path") or ""), start, size)
+        return ToolResult(tool_name=self.tool_id, content=text, success=ok)
+
+
 __all__ = [
     "PrivateResearchTool",
+    "VaultFindTool",
+    "VaultReadTool",
     "ResearchTool",
     "ResearchToolError",
     "capability",

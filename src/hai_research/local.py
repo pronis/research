@@ -213,7 +213,13 @@ def _rank(files: list[Path], kws: list[str], limit: int) -> Scored:
 
 
 def _rg_files(roots: list[Path], kws: list[str], globs: list[str]) -> list[Path] | None:
-    """Files under roots matching any keyword, most distinct keywords first.
+    """Files under roots matching any keyword, most distinct keywords first."""
+    counts = rg_counts(roots, kws, globs)
+    return None if counts is None else sorted(counts, key=lambda path: (-counts[path], str(path)))
+
+
+def rg_counts(roots: list[Path], kws: list[str], globs: list[str]) -> dict[Path, int] | None:
+    """Files under roots matching any keyword, with how many distinct keywords each holds.
 
     One rg per keyword, so the ranking happens before `_rank`'s candidate cap: a
     question of common words matches thousands of files, and an unordered cut
@@ -230,7 +236,7 @@ def _rg_files(roots: list[Path], kws: list[str], globs: list[str]) -> list[Path]
         for line in out.splitlines():
             if line:
                 counts[Path(line)] = counts.get(Path(line), 0) + 1
-    return sorted(counts, key=lambda path: (-counts[path], str(path)))
+    return counts
 
 
 def _repos(root: Path) -> list[Path]:
