@@ -131,6 +131,29 @@ def test_one_unusable_presenter_reply_is_asked_again_and_the_run_kept(tmp_path, 
     assert len(model.presents()) == 2
 
 
+def test_a_prose_presenter_reply_citing_claims_is_kept_as_the_digest(tmp_path):
+    # Shape of exchange 9522 (2026-11-11): the presenter answered in prose, citing ids
+    # in brackets, and the run threw away its 96 claims.
+    prose = (
+        "The gateway starts research as a subprocess (c1). The tab shows each page "
+        "as a panel (c2, c1, c9)."
+    )
+    model = Model(prose)
+    result = research(QUESTION, wiki=Wiki(tmp_path), where=["code", "docs", "vault"], chat=model)
+
+    assert result.page.digest == (
+        "The gateway starts research as a subprocess. The tab shows each page as a panel."
+    )
+    assert [c.text for c in result.page.claims] == ["code claim", "docs claim", "vault claim"]
+    assert len(model.presents()) == 1
+
+
+def test_prose_citing_no_claim_is_still_no_digest(tmp_path):
+    model = Model("Here is what I found, without any citation.")
+    with pytest.raises(SynthError, match="presenter"):
+        research(QUESTION, wiki=Wiki(tmp_path), where=["code"], chat=model)
+
+
 def test_the_critic_never_sees_a_local_place(tmp_path):
     def critic_chat(messages):
         raise AssertionError("the critic was called for a local place")

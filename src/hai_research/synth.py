@@ -808,6 +808,25 @@ def present_prompt(
     return messages, ids
 
 
+_CITATION = re.compile(r"\s*[(\[]\s*(c\d+(?:\s*,\s*c\d+)*)\s*[)\]]")
+
+
+def _cited_prose(reply: str, ids: dict[str, Claim]) -> dict[str, Any] | None:
+    """A prose answer that cites given claim ids, read as the digest and the order of its
+    citations; None when it cites none. The local model sometimes answers the presenter in
+    prose with "(c1, c2)" citations (exchange 9522, 2026-11-11): the answer and its claims are
+    there, only the JSON wrapper is missing."""
+    cited = [
+        claim_id.strip()
+        for group in _CITATION.findall(reply)
+        for claim_id in group.split(",")
+        if claim_id.strip() in ids
+    ]
+    if not cited:
+        return None
+    return {"digest": _CITATION.sub("", reply).strip(), "order": cited}
+
+
 def present(
     question: str, reports: Sequence[PlaceReport], chat: ChatFn
 ) -> tuple[str, list[Claim]]:
@@ -824,9 +843,11 @@ def present(
         try:
             data = _first_json(reply)
         except ValueError as exc:
-            failure = SynthError(f"presenter reply was not JSON: {exc}")
-            failure.__cause__ = exc
-            continue
+            data = _cited_prose(reply, ids)
+            if data is None:
+                failure = SynthError(f"presenter reply was not JSON: {exc}")
+                failure.__cause__ = exc
+                continue
         digest = data.get("digest") if isinstance(data, dict) else None
         if isinstance(digest, str) and digest.strip():
             break
