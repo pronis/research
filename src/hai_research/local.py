@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 from datetime import UTC, datetime
 from itertools import pairwise
 from pathlib import Path
@@ -70,6 +71,32 @@ def _hai_root() -> Path:
 
 def _vault_root() -> Path:
     return Path(os.environ.get("HAI_RESEARCH_VAULT") or "~/Documents/vault").expanduser()
+
+
+#: The private vault's name among the owner's vaults; the one a call names by default.
+PRIVATE = "private"
+
+
+def _vaults_file() -> Path:
+    return Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+
+
+def vaults() -> dict[str, Path]:
+    """The owner's vaults by name: the private one, then each `[vaults] name = "path"` of
+    their `vaults.toml` (a team vault, say). Read per call; no file is the private one
+    alone, and a file that cannot be parsed raises rather than reading as empty."""
+    found = {PRIVATE: _vault_root()}
+    try:
+        text = _vaults_file().read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return found
+    listed = tomllib.loads(text).get("vaults") or {}
+    if not isinstance(listed, dict):
+        raise ValueError("vaults.toml: [vaults] must be a table of name = path")
+    for name, path in listed.items():
+        if name != PRIVATE and isinstance(path, str) and path.strip():
+            found[str(name)] = Path(path).expanduser()
+    return found
 
 
 def keywords(question: str) -> list[str]:

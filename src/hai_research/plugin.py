@@ -36,6 +36,7 @@ from typing import Any
 
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
+from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from . import local, vault
@@ -475,14 +476,51 @@ def _number(params: dict, key: str, default: int) -> int | None:
         return None
 
 
+_VAULT_PARAM = {
+    "type": "string",
+    "description": f"Which vault, by the name listed above (default {local.PRIVATE!r}).",
+}
+
+
+def _listed(roots: dict[str, Path] | None) -> dict[str, Path]:
+    return roots if roots is not None else local.vaults()
+
+
+def _vaults_line(roots: dict[str, Path] | None) -> str:
+    """The owner's vaults, named in the description only when there is more than one."""
+    try:
+        names = list(_listed(roots))
+    except (OSError, ValueError) as exc:
+        return f" (The owner's list of vaults cannot be read: {exc}.)"
+    if len(names) < 2:
+        return ""
+    return (f" The owner's vaults: {', '.join(names)}; name one with `vault`"
+            f" ({local.PRIVATE!r} when left out). Every one is as private as the first.")
+
+
+def _pick_vault(roots: dict[str, Path] | None, params: dict) -> tuple[Path, str]:
+    """The named vault's folder, or a refusal saying which names exist."""
+    try:
+        listed = _listed(roots)
+    except (OSError, ValueError) as exc:
+        return Path(), f"The owner's list of vaults cannot be read: {exc}"
+    name = str(params.get("vault") or local.PRIVATE)
+    if name not in listed:
+        return Path(), f"No vault named {name!r}. The owner's vaults: {', '.join(listed)}."
+    root = listed[name]
+    if name != local.PRIVATE and not root.is_dir():
+        return Path(), f"The {name} vault is not on this box: nothing can be looked up in it."
+    return root, ""
+
+
 @ToolRegistry.register("vault_find")
 class VaultFindTool(BaseTool):
-    """Note names in the owner's private vault; never a note's text but the vault's own map."""
+    """Note names in the owner's vaults; never a note's text but a vault's own map."""
 
     tool_id = "vault_find"
 
-    def __init__(self, root: Path | None = None) -> None:
-        self._root = root
+    def __init__(self, root: Path | None = None, *, vaults: dict[str, Path] | None = None) -> None:
+        self._roots = vaults or ({local.PRIVATE: root} if root else None)
 
     @property
     def spec(self) -> ToolSpec:
@@ -494,11 +532,12 @@ class VaultFindTool(BaseTool):
                 " vault's map and its folders: start there to learn where things live. With"
                 " words, it lists matching note names and when each last changed; with"
                 " inside=true, the notes whose text holds the words. It never shows a note's"
-                " text: open one with vault_read."
+                " text: open one with vault_read." + _vaults_line(self._roots)
             ),
             parameters={
                 "type": "object",
                 "properties": {
+                    "vault": _VAULT_PARAM,
                     "query": {
                         "type": "string",
                         "description": (
@@ -536,7 +575,9 @@ class VaultFindTool(BaseTool):
             return ToolResult(
                 tool_name=self.tool_id, content="limit must be a whole number", success=False
             )
-        root = self._root or local._vault_root()
+        root, refusal = _pick_vault(self._roots, params)
+        if refusal:
+            return ToolResult(tool_name=self.tool_id, content=refusal, success=False)
         text = vault.find(root, str(params.get("query") or ""), str(params.get("folder") or ""),
                           limit, params.get("inside") is True)
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
@@ -544,12 +585,15 @@ class VaultFindTool(BaseTool):
 
 @ToolRegistry.register("vault_read")
 class VaultReadTool(BaseTool):
-    """One note of the owner's private vault, only after the owner approves this call."""
+    """One note of the owner's vaults, only after the owner approves this call."""
 
     tool_id = "vault_read"
+    # A note is secret whatever it says: the talk that read one holds anything that would
+    # send text off the box (research, web search) for the owner's approval.
+    output_taint = frozenset({TaintLabel.SECRET})
 
-    def __init__(self, root: Path | None = None) -> None:
-        self._root = root
+    def __init__(self, root: Path | None = None, *, vaults: dict[str, Path] | None = None) -> None:
+        self._roots = vaults or ({local.PRIVATE: root} if root else None)
 
     @property
     def spec(self) -> ToolSpec:
@@ -560,10 +604,12 @@ class VaultReadTool(BaseTool):
                 " Call it directly, without asking first: calling it shows the owner an"
                 " approval card, and nothing is read until they approve it. Long notes come"
                 " in parts: the reply says which start to ask for next."
+                + _vaults_line(self._roots)
             ),
             parameters={
                 "type": "object",
                 "properties": {
+                    "vault": _VAULT_PARAM,
                     "path": {
                         "type": "string",
                         "description": (
@@ -599,7 +645,9 @@ class VaultReadTool(BaseTool):
                 tool_name=self.tool_id, content="start and max_chars must be whole numbers",
                 success=False,
             )
-        root = self._root or local._vault_root()
+        root, refusal = _pick_vault(self._roots, params)
+        if refusal:
+            return ToolResult(tool_name=self.tool_id, content=refusal, success=False)
         ok, text = vault.read(root, str(params.get("path") or ""), start, size)
         return ToolResult(tool_name=self.tool_id, content=text, success=ok)
 

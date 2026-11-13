@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 from openjarvis.core.registry import ToolRegistry
+from openjarvis.security.taint import TaintLabel
 
-from hai_research import vault
+from hai_research import local, vault
 from hai_research.plugin import VaultFindTool, VaultReadTool
 
 SECRET = "raw-export-line"
@@ -108,3 +109,69 @@ def test_the_tools_are_registered_and_only_reading_asks_first(root: Path) -> Non
     read = VaultReadTool(root).execute(path="Work/Company/Cloud plan.md")
     assert read.success and "pricing" in read.content
     assert VaultReadTool(root).execute(path="x.md", start="soon").success is False
+
+
+# -- the owner's vaults ------------------------------------------------------
+
+
+@pytest.fixture
+def team(tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    team_root = tmp_path / "team"
+    note(team_root, "Meetings/kickoff.md", "agenda")
+    listing = tmp_path / "vaults.toml"
+    listing.write_text(f'[vaults]\nteam = "{team_root}"\n')
+    monkeypatch.setenv("HAI_RESEARCH_VAULT", str(root))
+    monkeypatch.setenv("HAI_VAULTS_FILE", str(listing))
+    return team_root
+
+
+def test_with_no_list_the_private_vault_is_the_only_one(
+    tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HAI_RESEARCH_VAULT", str(root))
+    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "absent.toml"))
+    assert local.vaults() == {"private": root}
+    assert "vaults:" not in VaultFindTool().spec.description
+
+
+def test_the_list_adds_the_team_vault_and_the_description_names_both(
+    root: Path, team: Path
+) -> None:
+    assert local.vaults() == {"private": root, "team": team}
+    for tool in (VaultFindTool(), VaultReadTool()):
+        assert "The owner's vaults: private, team" in tool.spec.description
+
+
+def test_a_team_search_finds_the_team_note_and_not_the_private_ones(team: Path) -> None:
+    text = VaultFindTool().execute(query="kickoff", vault="team").content
+    assert "- Meetings/kickoff.md" in text
+    assert "journal" not in VaultFindTool().execute(query="journal", vault="team").content.lower()
+    assert "Meetings" not in VaultFindTool().execute(query="kickoff").content
+
+
+def test_an_unknown_vault_is_refused_naming_the_vaults(team: Path) -> None:
+    result = VaultReadTool().execute(path="x.md", vault="work")
+    assert result.success is False
+    assert result.content == "No vault named 'work'. The owner's vaults: private, team."
+
+
+def test_a_team_vault_missing_from_this_box_is_refused(team: Path) -> None:
+    team.rename(team.with_name("moved"))
+    result = VaultFindTool().execute(vault="team")
+    assert result.success is False and "not on this box" in result.content
+
+
+@pytest.mark.parametrize("text", ["[vaults\nteam = ", 'vaults = "~/notes"\n'])
+def test_a_list_that_cannot_be_read_refuses_and_never_crashes(
+    team: Path, tmp_path: Path, text: str
+) -> None:
+    (tmp_path / "vaults.toml").write_text(text)
+    for tool in (VaultFindTool(), VaultReadTool()):
+        assert "cannot be read" in tool.spec.description
+        result = tool.execute(path="x.md")
+        assert result.success is False and "cannot be read" in result.content
+
+
+def test_a_read_note_marks_the_talk_secret() -> None:
+    assert TaintLabel.SECRET in VaultReadTool.output_taint
+    assert not getattr(VaultFindTool, "output_taint", frozenset())
