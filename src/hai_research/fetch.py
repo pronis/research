@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+import string
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -58,6 +59,24 @@ def _check_public(url: str) -> None:
             )
 
 
+def _ascii_url(url: str) -> str:
+    """The URL percent-encoded and its host in punycode, as http.client needs.
+
+    A search result can carry an IRI (a raw en dash in a Wikipedia path), and the
+    request line is written in ASCII. Existing escapes stay, as `%` is kept.
+    """
+    parts = urllib.parse.urlsplit(url)
+    try:
+        netloc = parts.netloc if parts.netloc.isascii() else parts.netloc.encode("idna").decode()
+    except UnicodeError as exc:
+        raise FetchError(f"could not encode the host of {url}: {exc}") from exc
+    path, query, fragment = (
+        urllib.parse.quote(p, safe=string.punctuation)
+        for p in (parts.path, parts.query, parts.fragment)
+    )
+    return urllib.parse.urlunsplit((parts.scheme, netloc, path, query, fragment))
+
+
 class _PublicRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _check_public(urllib.parse.urljoin(req.full_url, newurl))
@@ -87,7 +106,7 @@ def fetch_page(
     _check_public(url)
     limiter = limiter if limiter is not None else _default_limiter
     limiter.wait(urlparse(url).netloc)
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    request = urllib.request.Request(_ascii_url(url), headers={"User-Agent": USER_AGENT})
     try:
         opener = urllib.request.build_opener(_PublicRedirects)
         with opener.open(request, timeout=timeout) as response:

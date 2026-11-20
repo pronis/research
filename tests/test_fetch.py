@@ -125,3 +125,19 @@ def test_fetch_page_reads_at_most_two_million_bytes(make_server, monkeypatch):
     with make_server(BigHandler) as base_url:
         fetch_page(f"{base_url}/big", limiter=RateLimiter(0))
     assert seen == [2_000_000]
+
+
+def test_fetch_page_percent_encodes_a_non_ascii_url(make_server):
+    # A search result can carry a raw en dash in its path; http.client writes the
+    # request line in ASCII, so unencoded it raised UnicodeEncodeError and ended the run.
+    seen = []
+
+    class RecordingHandler(ArticleHandler):
+        def do_GET(self):  # noqa: N802
+            seen.append(self.path)
+            super().do_GET()
+
+    with make_server(RecordingHandler) as base_url:
+        page = fetch_page(f"{base_url}/Bosnia–Herzegovina?q=é", limiter=RateLimiter(0))
+    assert seen == ["/Bosnia%E2%80%93Herzegovina?q=%C3%A9"]
+    assert "research content" in page.text
