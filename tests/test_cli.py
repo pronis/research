@@ -381,6 +381,7 @@ def test_an_owner_page_says_so_and_keeps_it_when_an_agent_re_asks(make_server, t
     with make_server(WebHandler) as base_url:
         mine = _ask(wiki, base_url, asked_by="owner")
         assert "\nasked_by: owner\n" in mine["markdown"]
+        assert mine["asked_by"] == "owner" and mine["modified"].startswith("20")
         assert mine["markdown"] == wiki.path(mine["slug"]).read_text()
         # An agent's run on the same question extends the page; the mark stays.
         _ask(wiki, base_url)

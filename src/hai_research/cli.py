@@ -217,6 +217,8 @@ def _ask(
         "slug": slug,
         "title": result.page.title,
         "updated": result.page.updated,
+        "asked_by": result.page.asked_by,
+        "modified": datetime.now(UTC).isoformat(),
         "panel": panel(result.page, confidence=result.confidence),
         "markdown": markdown,
         # For a caller that builds its own short answer and should not parse the markdown.
