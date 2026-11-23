@@ -7,9 +7,14 @@ request, and a second path to a model would be a second, unfenced one. The token
 is this lane's and not the gateway's on purpose: everything here has read
 untrusted web pages by the time it calls, and the proxy lets this token escalate
 to the cloud only for `reason` and `cheap` (hai-context `cloud.PRINCIPAL_PURPOSES`,
-D.83), where the gateway may use every purpose. Here only the critic escalates,
-and it sees web search results alone: no local place's text, the vault's
-included, is ever put in an escalated call.
+D.83), where the gateway may use every purpose. Here the critic escalates, and it sees
+web search results alone: no local place's text, the vault's included, is ever put in
+an escalated call. The one other case is opt-in: with `HAI_RESEARCH_ESCALATE` set to a
+purpose, every call of a run (each source's synthesis, the presenter, the angle split)
+goes to the cloud model of that purpose, and `research` refuses such a run before any
+call unless its only place is `web`. The owner allowed it (2026-11-23) so the model
+estimator can read public web pages with a stronger model; code enforces the fence,
+never this docstring.
 
 Nothing the model says about its own sourcing is taken on trust. Every claim it
 returns is re-graded here against the text this repo actually fetched, so the
@@ -132,6 +137,10 @@ CRITIC_PROMPT = (
     "best first."
 )
 CRITIC_ESCALATE = "reason"
+#: Opt-in cloud escalation of a whole web-only run, read when called; unset or empty is off.
+ESCALATE_ENV = "HAI_RESEARCH_ESCALATE"
+#: The purposes hai-context lets this lane's token escalate for (`cloud.PRINCIPAL_PURPOSES`).
+ESCALATABLE = ("reason", "cheap")
 CRITIC_REASON = "research critic"
 # The critic needs more candidates than the run reads, but its prompt stays small.
 CRITIC_POOL = 3
@@ -1047,6 +1056,24 @@ def resolve_depth(depth: str | None = None) -> str:
     return chosen
 
 
+def resolve_escalate() -> str | None:
+    """``HAI_RESEARCH_ESCALATE``: None when off, else a purpose in ``ESCALATABLE``."""
+    value = os.environ.get(ESCALATE_ENV, "").strip()
+    if not value:
+        return None
+    if value not in ESCALATABLE:
+        raise SynthError(f"{ESCALATE_ENV} must be one of {', '.join(ESCALATABLE)}, got {value!r}")
+    return value
+
+
+def _step_chat(chat: ChatFn, purpose: str | None, step: str) -> ChatFn:
+    """The proxy seam escalating for ``purpose`` under ``step``'s reason; a caller's own
+    ``chat`` (a test's, a guest's) is left as it is."""
+    if purpose is None or chat is not proxy_chat:
+        return chat
+    return partial(proxy_chat, escalate=purpose, escalate_reason=step)
+
+
 def split_angles(question: str, chat: ChatFn) -> list[str]:
     """The sub-questions an extended run reads the web under, 1 to ``MAX_ANGLES``.
 
@@ -1124,10 +1151,18 @@ def research(
     place_errors: dict[str, str] = {}
     reports: list[PlaceReport] = []
     run_places, skipped = chosen.places(question, where, where_given, local_roots)
+    # Checked here, where the places are resolved and before any call: a local place's text
+    # must never reach a cloud model.
+    purpose = resolve_escalate()
+    if purpose and any(place != WEB for place in run_places):
+        raise SynthError(
+            f"{ESCALATE_ENV} sends a run's calls to a cloud model, so only the web may be read "
+            f"(use where=web), got {run_places}"
+        )
     angles: list[str] = []
     if depth == EXTENDED and WEB in run_places:
         progress("Splitting the question into angles")
-        angles = split_angles(question, chat)
+        angles = split_angles(question, _step_chat(chat, purpose, "research angle split"))
     if angles:
         progress(f"{len(angles)} angles: " + "; ".join(angles))
     read_urls: set[str] = set()
@@ -1157,7 +1192,8 @@ def research(
                     place_errors[place] = str(exc)  # the other places still run
                     continue
             report = _place_run(
-                ask, place, pages, max_sources=max_sources, chat=chat,
+                ask, place, pages, max_sources=max_sources,
+                chat=_step_chat(chat, purpose, "research synthesis"),
                 wiki_pages=wiki_pages, stop=chosen.stop,
             )
             report.angle = angle
@@ -1172,7 +1208,9 @@ def research(
         raise SynthError(f"no claim in the synthesis was tied to a fetched source{detail}")
     kept = sum(len(r.claims) for r in reports)
     progress(f"Writing the report from {kept} claim{'' if kept == 1 else 's'}")
-    digest, claims = present(question, [r for r in reports if r.claims], chat)
+    digest, claims = present(
+        question, [r for r in reports if r.claims], _step_chat(chat, purpose, "research present")
+    )
     proposed = clean_links(
         [link for report in reports for link in report.links],
         pages=wiki_pages,
