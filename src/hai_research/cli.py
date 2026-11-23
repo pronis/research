@@ -93,6 +93,12 @@ def cmd_list(wiki: Wiki) -> dict[str, Any]:
             "status": page.status,
             "claims": len(page.claims),
             "questions": len(page.questions),
+            "asked_by": page.asked_by,
+            # The page's own day says nothing of the hour: a list mixed with timed rows
+            # sorts on this.
+            "modified": datetime.fromtimestamp(
+                wiki.path(page.slug).stat().st_mtime, UTC
+            ).isoformat(),
         }
         for page in (wiki.load(slug) for slug in wiki.slugs())
     ]
@@ -126,6 +132,7 @@ def cmd_ask(
     local_roots: dict[str, Path] | None = None,
     selection: str | None = None,
     depth: str | None = None,
+    asked_by: str = "",
 ) -> dict[str, Any]:
     """Run Stage 3 and commit the page it writes. ``chat``/``search_kwargs``
 
@@ -156,7 +163,8 @@ def cmd_ask(
     try:
         result = _ask(wiki, question, max_sources=max_sources, chat=chat,
                       search_kwargs=search_kwargs, critic=critic, critic_chat=critic_chat,
-                      where=where, local_roots=local_roots, selection=selection, depth=depth)
+                      where=where, local_roots=local_roots, selection=selection, depth=depth,
+                      asked_by=asked_by)
         status, sources = "done", len(result["sources"])
         picked = {k: result[k] for k in ("selection", "where", "skipped", "stopped", "depth")}
         return result
@@ -178,6 +186,7 @@ def _ask(
     local_roots: dict[str, Path] | None,
     selection: str | None,
     depth: str | None,
+    asked_by: str = "",
 ) -> dict[str, Any]:
     question = question.strip()
     if not question:
@@ -190,6 +199,11 @@ def _ask(
         selection=selection, depth=depth,
     )
     slug = result.page.slug
+    # Only ever set, never cleared: a page the owner asked for stays his when an agent re-asks it.
+    if asked_by and result.page.asked_by != asked_by:
+        result.page.asked_by = asked_by
+        if wiki is not None:
+            wiki.save(result.page)
     markdown = render(result.page) if wiki is None else wiki.path(slug).read_text()
     # The same bytes `Wiki.save` just wrote, committed at the path it wrote them
     # to: `ReviewDir` rooted one level up with the wiki's own directory name as
@@ -279,6 +293,13 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="normal: one pass per place. extended: split the question into angles and read"
         " the web once per angle, for broad questions (default: HAI_RESEARCH_DEPTH, else normal)",
+    )
+    ask.add_argument(
+        "--asked-by",
+        choices=["owner"],
+        default="",
+        help="mark the page as one the owner asked for himself (the cockpit sets this);"
+        " a later run without it keeps the mark",
     )
     ask.add_argument(
         "--no-save",
@@ -465,6 +486,7 @@ def main(argv: list[str] | None = None) -> int:
             result = cmd_ask(
                 wiki, args.question, max_sources=args.max_sources, critic=args.critic,
                 where=args.where, selection=args.selection, depth=args.depth,
+                asked_by=args.asked_by,
             )
     except Exception as exc:  # noqa: BLE001 - the contract: any failure is
         # {"error": ...} on stdout, never a traceback; the gateway on the

@@ -136,6 +136,9 @@ class Page:
     claims: list[Claim] = field(default_factory=list)
     history: list[Superseded] = field(default_factory=list)
     questions: list[str] = field(default_factory=list)
+    #: "owner" when the owner asked for this page himself (the cockpit), so his
+    #: Talk list shows it; empty when an agent's run wrote it. Kept by every later run.
+    asked_by: str = ""
 
     @property
     def sources(self) -> list[str]:
@@ -235,6 +238,7 @@ def render(page: Page) -> str:
         f"updated: {page.updated}",
         f"sources: {_yaml_list(page.sources)}",
         f"links: {_yaml_list(f'[[{link}]]' for link in page.links)}",
+        *([f"asked_by: {page.asked_by}"] if page.asked_by else []),
         "---",
     ]
     body = [f"# {page.title}", ""]
@@ -287,6 +291,7 @@ def parse(text: str, slug: str) -> Page:
         status=fm.get("status", CURRENT),
         created=fm.get("created", today()),
         updated=fm.get("updated", today()),
+        asked_by=fm.get("asked_by", ""),
     )
     section = ""
     digest: list[str] = []

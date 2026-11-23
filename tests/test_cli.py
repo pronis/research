@@ -371,3 +371,40 @@ def test_search_prints_the_hits_web_search_returns(monkeypatch, capsys):
 def test_search_refuses_a_result_count_out_of_range(capsys):
     assert main(["search", "--max-results", "0", "x"]) == 1
     assert "max-results" in json.loads(capsys.readouterr().out)["error"]
+
+
+# --- asked_by ---------------------------------------------------------------
+
+
+def test_an_owner_page_says_so_and_keeps_it_when_an_agent_re_asks(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "wiki")
+    with make_server(WebHandler) as base_url:
+        mine = _ask(wiki, base_url, asked_by="owner")
+        assert "\nasked_by: owner\n" in mine["markdown"]
+        assert mine["markdown"] == wiki.path(mine["slug"]).read_text()
+        # An agent's run on the same question extends the page; the mark stays.
+        _ask(wiki, base_url)
+
+    assert wiki.load(mine["slug"]).asked_by == "owner"
+    [listed] = cmd_list(wiki)["pages"]
+    assert listed["asked_by"] == "owner"
+    assert listed["modified"].startswith("20")
+
+
+def test_a_page_an_agent_asked_for_carries_no_mark(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "wiki")
+    with make_server(WebHandler) as base_url:
+        result = _ask(wiki, base_url)
+
+    assert "asked_by" not in result["markdown"]
+    assert cmd_list(wiki)["pages"][0]["asked_by"] == ""
+
+
+def test_asked_by_takes_only_owner():
+    from hai_research.cli import _build_parser
+
+    parse = _build_parser().parse_args
+    assert parse(["ask", "q"]).asked_by == ""
+    assert parse(["ask", "--asked-by", "owner", "q"]).asked_by == "owner"
+    with pytest.raises(SystemExit):
+        parse(["ask", "--asked-by", "talk", "q"])
