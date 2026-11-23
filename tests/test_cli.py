@@ -409,3 +409,24 @@ def test_asked_by_takes_only_owner():
     assert parse(["ask", "--asked-by", "owner", "q"]).asked_by == "owner"
     with pytest.raises(SystemExit):
         parse(["ask", "--asked-by", "talk", "q"])
+
+
+def test_each_run_is_its_own_task_for_the_cloud_caps(tmp_path, monkeypatch):
+    """Every run sent `x-hai-task: research`, so hai-context's per-task cap summed every
+    research call ever made and refused the model estimate's at $0.41 of $0.50 (2026-11-23)."""
+    import hai_research.cli as cli
+    from hai_research import synth
+
+    tasks = []
+
+    def fake_research(question, **kw):
+        tasks.append(synth.RUN_TASK.get())
+        page = synth.Page(slug="s", title="t", topics=[], links=[], digest="d")
+        return synth.ResearchResult(question=question, page=page, where=["web"])
+
+    monkeypatch.setattr(cli, "research", fake_research)
+    cmd_ask(None, "q")
+    cmd_ask(None, "q")
+    ids = [json.loads(line)["id"] for line in cli.RUNS.read_text().splitlines()][::2][-2:]
+    assert tasks == [f"research-{i}" for i in ids] and tasks[0] != tasks[1]
+    assert synth.RUN_TASK.get() == "research"

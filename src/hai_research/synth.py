@@ -62,6 +62,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Iterator, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -366,6 +367,9 @@ SYNTH_KIND = "research"
 ESCALATE_HEADER = "x-hai-escalate"
 #: hai-context records it on the exchange, so the bar's GPU label names this lane.
 TASK_HEADER = "x-hai-task"
+#: The task this run's calls are charged to: hai-context caps cloud spend per task, so
+#: `cmd_ask` names each run apart; a call outside a run is the lane's own.
+RUN_TASK: ContextVar[str] = ContextVar("RUN_TASK", default=SYNTH_KIND)
 #: Where the proxy is, and extra request headers as a JSON object, both read when
 #: called: a run lent to a guest points at the guest door with the guest's login.
 PROXY_ENV = "HAI_RESEARCH_PROXY"
@@ -437,7 +441,7 @@ def proxy_chat(
         # (hai-context `identity.py`).
         AUDIENCE_HEADER: SYNTH_AUDIENCE,
         KIND_HEADER: SYNTH_KIND,
-        TASK_HEADER: SYNTH_KIND,
+        TASK_HEADER: RUN_TASK.get(),
     }
     # Under the lane's own headers: the environment adds a login, it cannot swap
     # the token, the audience or the escalation. Case-folded, as HTTP names are.

@@ -40,6 +40,7 @@ from .synth import (
     DEPTHS,
     MAX_SOURCES,
     PLACES,
+    RUN_TASK,
     SELECTIONS,
     ChatFn,
     proxy_chat,
@@ -159,6 +160,7 @@ def cmd_ask(
         "argv": argv,
     }
     _record_run(row)
+    task = RUN_TASK.set(f"research-{row['id']}")
     status, sources, picked = "failed", 0, {}
     try:
         result = _ask(wiki, question, max_sources=max_sources, chat=chat,
@@ -169,6 +171,7 @@ def cmd_ask(
         picked = {k: result[k] for k in ("selection", "where", "skipped", "stopped", "depth")}
         return result
     finally:
+        RUN_TASK.reset(task)
         seconds = round((datetime.now(UTC) - started).total_seconds(), 1)
         _record_run({**row, "status": status, "seconds": seconds, "sources": sources, **picked})
 

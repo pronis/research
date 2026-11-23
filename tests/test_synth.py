@@ -12,6 +12,7 @@ from hai_research.synth import (
     DEFAULT_PROXY,
     MAX_LINKS,
     REPORT_CHARS,
+    RUN_TASK,
     SOURCE_CHARS,
     Draft,
     SynthError,
@@ -352,6 +353,14 @@ def test_proxy_chat_names_its_lane_as_the_task(make_server):
         proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
         headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
     assert headers["x-hai-task"] == "research"
+    run = RUN_TASK.set("research-abc")
+    try:
+        with make_server(ProxyHandler) as base_url:
+            proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
+            headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
+    finally:
+        RUN_TASK.reset(run)
+    assert headers["x-hai-task"] == "research-abc"
 
 
 def test_the_model_call_timeout_is_a_setting_read_at_call_time(monkeypatch):
