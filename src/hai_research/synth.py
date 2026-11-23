@@ -450,27 +450,30 @@ def proxy_chat(
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}
     )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            payload = json.loads(response.read())
-    except (urllib.error.URLError, OSError, ValueError) as exc:
-        # A slow model is not a dead proxy: the first leaves the run its other sources.
-        slow = TimeoutError in (type(exc), type(getattr(exc, "reason", None)))
-        raise (SynthTimeout if slow else SynthError)(
-            f"context proxy at {base_url} did not answer: {exc}"
-        ) from exc
-    try:
-        choice = payload["choices"][0]
-        content = choice["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
-        raise SynthError(f"unexpected completion shape from {base_url}") from exc
-    # A reasoning model that spends its whole answer cap thinking returns `content`
-    # null (finish_reason "length"); every caller here would crash on it, not fall back.
-    if not isinstance(content, str):
-        raise SynthError(
-            f"model returned no answer (finish_reason {choice.get('finish_reason')!r})"
-        )
-    return content
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+                payload = json.loads(response.read())
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            # A slow model is not a dead proxy: the first leaves the run its other sources.
+            slow = TimeoutError in (type(exc), type(getattr(exc, "reason", None)))
+            raise (SynthTimeout if slow else SynthError)(
+                f"context proxy at {base_url} did not answer: {exc}"
+            ) from exc
+        try:
+            choice = payload["choices"][0]
+            content = choice["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise SynthError(f"unexpected completion shape from {base_url}") from exc
+        if isinstance(content, str):
+            return content
+        # A reasoning model that spends its whole answer cap thinking returns `content`
+        # null (finish_reason "length"), and asking again spends it again; a model that
+        # stopped with nothing at all (deepseek-v4-pro, one token) is asked once more.
+        finish = choice.get("finish_reason")
+        if finish == "length" or attempt == 2:
+            raise SynthError(f"model returned no answer (finish_reason {finish!r})")
+    raise AssertionError("unreachable")
 
 
 # --- what came back, checked against what we fetched --------------------------

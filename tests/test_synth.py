@@ -78,7 +78,10 @@ def test_proxy_chat_carries_the_shared_local_token(make_server):
 class NullAnswerHandler(ProxyHandler):
     """The reply a reasoning model gives when its thinking used the whole answer cap."""
 
+    calls = 0
+
     def do_POST(self):  # noqa: N802
+        type(self).calls += 1
         self.rfile.read(int(self.headers["Content-Length"]))
         answer = {"choices": [{"finish_reason": "length", "message": {"content": None}}]}
         self.send_response(200)
@@ -92,6 +95,44 @@ def test_proxy_chat_raises_a_synth_error_when_the_model_gives_no_answer(make_ser
     fallback to search order does not catch, and failed the whole run (2026-10-23)."""
     with make_server(NullAnswerHandler) as base_url, pytest.raises(SynthError, match="'length'"):
         proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
+    assert NullAnswerHandler.calls == 1
+
+
+class EmptyOnceHandler(ProxyHandler):
+    """deepseek-v4-pro once stopped after one token with no answer and no thinking, and the
+    model estimate lost that model's research for it (2026-11-23); `stop_every` says how often."""
+
+    stop_every = 1
+    calls = 0
+
+    def do_POST(self):  # noqa: N802
+        type(self).calls += 1
+        if type(self).calls <= type(self).stop_every:
+            self.rfile.read(int(self.headers["Content-Length"]))
+            answer = {"choices": [{"finish_reason": "stop", "message": {"content": None}}]}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(answer).encode())
+            return
+        super().do_POST()
+
+
+@pytest.mark.parametrize(("empties", "answered"), [(1, True), (2, False)])
+def test_proxy_chat_asks_once_more_when_the_model_stops_without_an_answer(
+    make_server, empties, answered
+):
+    EmptyOnceHandler.calls, EmptyOnceHandler.stop_every = 0, empties
+    with make_server(EmptyOnceHandler) as base_url:
+        if answered:
+            reply = proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url,
+                               token="local-secret")
+            assert json.loads(reply)["content"] == "hi"
+        else:
+            with pytest.raises(SynthError, match="'stop'"):
+                proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url,
+                           token="local-secret")
+    assert EmptyOnceHandler.calls == 2
 
 
 def test_proxy_chat_reads_the_proxy_from_the_environment_and_an_argument_wins(
