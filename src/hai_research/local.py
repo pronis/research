@@ -99,6 +99,19 @@ def vaults() -> dict[str, Path]:
     return found
 
 
+def cardless() -> frozenset[str]:
+    """Vaults the owner lets an agent pinned to them read without a card (`cardless = [...]`
+    at the top of vaults.toml); never the private one. No file is none; a broken one raises."""
+    try:
+        text = _vaults_file().read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return frozenset()
+    listed = tomllib.loads(text).get("cardless") or []
+    if not isinstance(listed, list) or not all(isinstance(v, str) for v in listed):
+        raise ValueError("vaults.toml: cardless must be a list of vault names")
+    return frozenset(listed) - {PRIVATE}
+
+
 def keywords(question: str) -> list[str]:
     seen: dict[str, None] = {}
     for word in _WORD.findall(question.lower()):

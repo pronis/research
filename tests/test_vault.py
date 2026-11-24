@@ -175,3 +175,48 @@ def test_a_list_that_cannot_be_read_refuses_and_never_crashes(
 def test_a_read_note_marks_the_talk_secret() -> None:
     assert TaintLabel.SECRET in VaultReadTool.output_taint
     assert not getattr(VaultFindTool, "output_taint", frozenset())
+
+
+# -- an agent pinned to vaults (a room bot) -----------------------------------
+
+
+@pytest.fixture
+def pinned(team: Path, tmp_path: Path):
+    from openjarvis.security import talk_scope
+
+    talk_scope.begin_agent({"private": True, "asker": "bot", "vaults": ["team"]})
+    yield tmp_path / "vaults.toml"
+    talk_scope.begin_agent({})
+
+
+def test_a_pinned_agent_reads_its_vault_by_default_and_never_the_private_one(pinned: Path) -> None:
+    assert "- Meetings/kickoff.md" in VaultFindTool().execute(query="kickoff").content
+    for tool in (VaultFindTool(), VaultReadTool()):
+        result = tool.execute(path="Daily Journal/2026-11-10.md", vault="private")
+        assert result.success is False
+        assert result.content == "This assistant may only look in: team."
+
+
+def test_a_pinned_read_skips_the_card_only_when_the_owner_lists_the_vault_cardless(
+    pinned: Path,
+) -> None:
+    read = VaultReadTool()
+    assert read.skips_card({"path": "Meetings/kickoff.md"}) is False  # not listed yet
+    listing = pinned.read_text()
+    pinned.write_text('cardless = ["team", "private"]\n' + listing)
+    assert local.cardless() == frozenset({"team"})
+    assert read.skips_card({"path": "Meetings/kickoff.md"}) is True
+    assert read.skips_card({"path": "x.md", "vault": "private"}) is False
+
+
+def test_an_unpinned_agent_never_skips_the_card(team: Path, tmp_path: Path) -> None:
+    from openjarvis.security import talk_scope
+
+    (tmp_path / "vaults.toml").write_text('cardless = ["team"]\n[vaults]\nteam = "x"\n')
+    talk_scope.begin_agent({"private": True, "asker": "someone"})
+    assert VaultReadTool().skips_card({"path": "a.md", "vault": "team"}) is False
+
+
+def test_a_broken_cardless_list_skips_no_card(pinned: Path) -> None:
+    pinned.write_text('cardless = "team"\n' + pinned.read_text())
+    assert VaultReadTool().skips_card({"path": "a.md"}) is False

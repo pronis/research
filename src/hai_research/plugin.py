@@ -36,6 +36,7 @@ from typing import Any
 
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
+from openjarvis.security import talk_scope
 from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
@@ -504,7 +505,11 @@ def _pick_vault(roots: dict[str, Path] | None, params: dict) -> tuple[Path, str]
         listed = _listed(roots)
     except (OSError, ValueError) as exc:
         return Path(), f"The owner's list of vaults cannot be read: {exc}"
-    name = str(params.get("vault") or local.PRIVATE)
+    pinned = talk_scope.vaults()
+    name = str(params.get("vault") or (pinned[0] if pinned else local.PRIVATE))
+    if pinned and name not in pinned:
+        # Code, not the prompt, keeps a pinned agent (a room bot) out of other vaults.
+        return Path(), f"This assistant may only look in: {', '.join(pinned)}."
     if name not in listed:
         return Path(), f"No vault named {name!r}. The owner's vaults: {', '.join(listed)}."
     root = listed[name]
@@ -636,6 +641,20 @@ class VaultReadTool(BaseTool):
             category="memory",
             requires_confirmation=True,
         )
+
+    def skips_card(self, params: dict) -> bool:
+        """No card for an agent pinned to vaults, reading one of them that the owner's
+        vaults.toml lists as `cardless`; never the private vault. The pin alone grants
+        nothing: any engine token holder can create a pinned agent."""
+        pinned = talk_scope.vaults()
+        if not pinned:
+            return False
+        name = str(params.get("vault") or pinned[0])
+        try:
+            cardless = local.cardless()
+        except (OSError, ValueError):
+            return False
+        return name in pinned and name in cardless and name != local.PRIVATE
 
     def execute(self, **params: Any) -> ToolResult:
         start = _number(params, "start", 0)
