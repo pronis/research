@@ -5,6 +5,7 @@ description = "Cited web research and private vault search for the agent: the re
 slots = ["knowhow"]
 tier = "supported"
 image = "docs/marketplace-card.png"
+docs = "docs/research.md"
 provides = ["research"]
 
 [engine]
