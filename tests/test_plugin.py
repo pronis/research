@@ -385,3 +385,88 @@ def test_start_run_sends_depth_only_when_given(monkeypatch):
     start_run("q", 3, ("web",))
     start_run("q", 3, ("web",), None, "extended")
     assert "depth" not in sent[0] and sent[1]["depth"] == "extended"
+
+
+# ---- a run for someone else waits for its findings (hai-os D.161) ---------------------------
+
+
+@pytest.fixture
+def someone_else():
+    from openjarvis.security import talk_scope
+
+    token = talk_scope.ASKER.set("Ada (matrix)")
+    yield
+    talk_scope.ASKER.reset(token)
+
+
+FINDINGS = {
+    "digest": "Both franchises started in the 1960s and 1970s.",
+    "sources": ["a", "b"],
+    "claims": [{"text": "Star Trek aired in 1966.", "url": "https://a.example", "quote": "1966"}],
+}
+
+
+def _lent_tool(lent, tmp_path, start=None):
+    return ResearchTool(start=start or Spy(), lent=lent, wiki_root=tmp_path / "wiki",
+                        audit=tmp_path / "v.jsonl")
+
+
+def test_someone_elses_research_is_web_only_unsaved_and_returns_findings(someone_else, tmp_path):
+    seen = []
+
+    def lent(argv, timeout):
+        seen.append((argv, timeout))
+        return "progress noise\n" + json.dumps(FINDINGS)
+
+    started = Spy()
+    tool = _lent_tool(lent, tmp_path, started)
+    result = tool.execute(question="star trek or star wars, which came first?", depth="extended")
+
+    assert result.success is True
+    assert "Star Trek aired in 1966. (https://a.example)" in result.content
+    assert "ends_turn" not in (result.metadata or {})
+    assert started.questions == []  # no background run, no wiki page
+    argv, timeout = seen[0]
+    assert argv[argv.index("ask"):argv.index("--")] == [
+        "ask", "--no-save", "--no-critic", "--where", "web",
+        "--depth", "extended", "--max-sources", "3"]
+    assert argv[-1] == "star trek or star wars, which came first?" and timeout == 1800.0
+    assert tool.is_local is False  # findings are web pages: stamped EXTERNAL
+    assert list(tool.spec.parameters["properties"]) == ["question", "depth"]
+    assert tool.spec.timeout_seconds > 1800
+
+
+def test_someone_elses_failed_research_never_shows_the_cli_error(someone_else, tmp_path):
+    error = json.dumps({"error": "/home/x: 503 at 127.0.0.1"})
+    result = _lent_tool(lambda a, t: error, tmp_path).execute(question="q")
+    assert result.success is False
+    assert "/home" not in result.content and "127.0.0.1" not in result.content
+
+
+def test_someone_elses_second_research_is_refused_while_one_runs(someone_else, tmp_path):
+    plugin._lent_lock.acquire()
+    try:
+        result = _lent_tool(lambda a, t: json.dumps(FINDINGS), tmp_path).execute(question="q")
+    finally:
+        plugin._lent_lock.release()
+    assert result.success is False and result.content == plugin.LENT_BUSY
+
+
+def test_a_lent_run_stays_on_the_owners_local_models(monkeypatch):
+    monkeypatch.setenv("HAI_RESEARCH_ESCALATE", "reason")
+    monkeypatch.setenv("HAI_RESEARCH_MODEL", "cloud:x")
+    captured = {}
+
+    def fake_run(argv, **kw):
+        captured.update(kw["env"])
+        return subprocess.CompletedProcess(argv, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(plugin.subprocess, "run", fake_run)
+    plugin.run_lent(["x"], 1.0)
+    assert "HAI_RESEARCH_ESCALATE" not in captured
+    assert captured["HAI_RESEARCH_MODEL"] == "any-local"
+
+
+def test_the_owners_research_and_research_private_never_lend(someone_else, tmp_path):
+    assert PrivateResearchTool().spec.name == "research_private"
+    assert PrivateResearchTool().is_local is True

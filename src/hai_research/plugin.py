@@ -30,6 +30,9 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shlex
+import subprocess
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -96,6 +99,57 @@ DEFAULT_AUDIT = DEFAULT_WIKI.parent / "verdicts.jsonl"
 #: Long enough for the gateway's opening snapshot, short enough to stay inside
 #: a turn: the run itself happens after this call returns.
 HANDSHAKE_S = 15.0
+
+#: A run for someone else (a trusted `@jarvis` caller, a room bot) waits for its findings:
+#: hai-research's own CLI, `ask --no-save --no-critic --where web`, the lent run hai-context's
+#: guest door uses (D.107). Web only, nothing written, no critic (a cloud model); hai-os D.161.
+LENT_CLI_ENV = "HAI_RESEARCH_CLI"
+DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "hai-research"
+#: A page took about two minutes on the owner's local models (2 pages, 4 min 20 s, 2026-11-25):
+#: 3 pages fit a normal run's 600 s; extended reads up to four angles of 3 pages each.
+LENT_TIMEOUT_S = {"normal": 600.0, "extended": 1800.0}
+LENT_SOURCES = DEFAULT_SOURCES
+LENT_MAX_CLAIMS = 20
+#: Cleared for a lent run: no step escalates to a cloud model whatever the owner's lane uses.
+LENT_DROPPED_ENV = ("HAI_RESEARCH_ESCALATE",)
+#: hai-context's "a local model on one of the owner's own boxes", the model the asker's own
+#: answer runs on (hai-texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
+LENT_MODEL = "any-local"
+LENT_BUSY = "Another research is running for someone right now; answer without it."
+#: Said after every failed run: "try again later" alone made an agent start a second run.
+LENT_REPORT = "Tell the person the research failed; do not run it again unless they ask."
+_lent_lock = threading.Lock()
+
+
+def lent_argv(question: str, depth: str) -> list[str]:
+    base = shlex.split(os.environ.get(LENT_CLI_ENV) or str(DEFAULT_LENT_CLI))
+    # `--` so a question that starts with a dash is still the question.
+    return [*base, "ask", "--no-save", "--no-critic", "--where", "web", "--depth", depth,
+            "--max-sources", str(LENT_SOURCES), "--", question]
+
+
+def run_lent(argv: list[str], timeout: float) -> str:
+    """The CLI's stdout; it prints one JSON object, `{"error": ...}` on failure."""
+    env = {k: v for k, v in os.environ.items() if k not in LENT_DROPPED_ENV}
+    env["HAI_RESEARCH_MODEL"] = LENT_MODEL
+    done = subprocess.run(
+        argv, capture_output=True, text=True, timeout=timeout, env=env, check=False
+    )
+    return done.stdout
+
+
+def lent_answer(result: dict[str, Any]) -> str:
+    """The digest, then each finding with the page it came from (`guest_research.answer`)."""
+    lines = [str(result.get("digest") or "").strip()]
+    claims = [c for c in result.get("claims") or [] if isinstance(c, dict) and c.get("text")]
+    if claims:
+        lines += ["", "Findings, each with the page it comes from:"]
+        for n, claim in enumerate(claims[:LENT_MAX_CLAIMS], 1):
+            lines.append(f"{n}. {claim['text']} ({claim.get('url') or 'no link'})")
+            if claim.get("quote"):
+                lines.append(f'   "{claim["quote"]}"')
+    lines.append(f"Pages read: {len(result.get('sources') or [])}.")
+    return "\n".join(lines).strip()
 
 
 class ResearchToolError(RuntimeError):
@@ -259,15 +313,48 @@ class ResearchTool(BaseTool):
         wiki_root: Path = DEFAULT_WIKI,
         audit: Path = DEFAULT_AUDIT,
         allowed_tools: frozenset[str] = frozenset(),
+        lent: Callable[[list[str], float], str] = run_lent,
     ) -> None:
+        self._lent = lent
         self._start = start
         self._skills_root = skills_root
         self._wiki_root = wiki_root
         self._audit = audit
         self._allowed_tools = allowed_tools
 
+    def _for_someone_else(self) -> bool:
+        return bool(talk_scope.asker())
+
+    @property
+    def is_local(self) -> bool:  # type: ignore[override]
+        # A lent run's findings are web pages: the engine stamps them EXTERNAL.
+        return not self._for_someone_else()
+
     @property
     def spec(self) -> ToolSpec:
+        if self._for_someone_else():
+            return ToolSpec(
+                name="research",
+                description=(
+                    "Research a question on the web and get cited findings back: it searches,"
+                    " reads several pages and keeps only what a page actually says. Use it when"
+                    " a quick web_search is not enough to answer well. Takes one to several"
+                    " minutes. depth 'extended' splits the question into angles and reads more"
+                    " pages; use it only for broad questions."
+                ),
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "question": {"type": "string", "description": (
+                            f"The question to research, up to {MAX_QUESTION_CHARS} characters.")},
+                        "depth": {"type": "string", "enum": list(DEPTHS), "description": (
+                            "How wide the web is read (default normal).")},
+                    },
+                    "required": ["question"],
+                },
+                category="memory",
+                timeout_seconds=LENT_TIMEOUT_S["extended"] + 60,
+            )
         return ToolSpec(
             name="research",
             description=(
@@ -341,6 +428,8 @@ class ResearchTool(BaseTool):
             return self._fail("no question given")
         if len(question) > MAX_QUESTION_CHARS:
             return self._fail(f"question is over {MAX_QUESTION_CHARS} characters")
+        if self._for_someone_else():
+            return self._lent_run(question, str(params.get("depth") or "normal"))
         raw_sources = params.get("sources")
         try:
             # A model often sends "5" for 5; a bool is an int to Python, never a count.
@@ -418,6 +507,28 @@ class ResearchTool(BaseTool):
             metadata={"ends_turn": True},
         )
 
+    def _lent_run(self, question: str, depth: str) -> ToolResult:
+        if depth not in DEPTHS:
+            return self._fail(f"depth must be one of {', '.join(DEPTHS)}")
+        # One at a time: a run is minutes of the local model; a second would only queue.
+        if not _lent_lock.acquire(blocking=False):
+            return self._fail(LENT_BUSY)
+        try:
+            raw = self._lent(lent_argv(question, depth), LENT_TIMEOUT_S[depth])
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("lent research did not run: %s", type(exc).__name__)
+            return self._fail(f"The research did not finish. {LENT_REPORT}")
+        finally:
+            _lent_lock.release()
+        try:
+            result = json.loads(raw.strip().splitlines()[-1]) if raw.strip() else {}
+        except ValueError:
+            result = {}
+        # Never the CLI's own error text: it can name a path or this box's addresses.
+        if not isinstance(result, dict) or result.get("error") or not result.get("digest"):
+            return self._fail(f"The research found nothing it could cite. {LENT_REPORT}")
+        return ToolResult(tool_name=self.tool_id, content=lent_answer(result), success=True)
+
     def _fail(self, message: str) -> ToolResult:
         return ToolResult(tool_name=self.tool_id, content=message, success=False)
 
@@ -427,6 +538,9 @@ class PrivateResearchTool(ResearchTool):
     """Search the owner's private vault, only after the owner approves this call."""
 
     tool_id = "research_private"
+
+    def _for_someone_else(self) -> bool:
+        return False
 
     @property
     def spec(self) -> ToolSpec:
