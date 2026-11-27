@@ -390,7 +390,7 @@ class ResearchTool(BaseTool):
                         "uniqueItems": True,
                         "description": (
                             "Where to look (default all three). web: the internet, for"
-                            " anything outside HAI OS. code: the HAI OS repositories, for"
+                            " anything outside Pronis. code: the Pronis repositories, for"
                             " how something here works or where it lives. docs: our own"
                             " documents and the memoryfield, for what was decided, measured"
                             " or written down. Each place costs `sources` more minutes."
