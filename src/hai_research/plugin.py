@@ -44,6 +44,7 @@ from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from . import local, vault
+from .name import NAME
 from .skills import Library, LibraryError, tokens
 from .verdict import Decision, Task, Verdict, audit_line, decide
 from .wiki import Wiki
@@ -390,7 +391,7 @@ class ResearchTool(BaseTool):
                         "uniqueItems": True,
                         "description": (
                             "Where to look (default all three). web: the internet, for"
-                            " anything outside Pronis. code: the Pronis repositories, for"
+                            f" anything outside {NAME}. code: the {NAME} repositories, for"
                             " how something here works or where it lives. docs: our own"
                             " documents and the memoryfield, for what was decided, measured"
                             " or written down. Each place costs `sources` more minutes."
