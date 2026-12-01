@@ -1,0 +1,133 @@
+# Research
+
+Pronis can look something up on the web, in its own code, in its own documents, or (with your approval each time) in your private notes, and write down what it found as a page of cited claims. You ask a question; it searches, reads a few pages, and has the local model build a short report in which every claim points back to the page it came from. The report is a draft for you to read. It never becomes something the machine believes on its own.
+
+## The idea in one paragraph
+
+A local model that summarises the web will happily invent a source, and the more confident it sounds the less that confidence means. So the research lane trusts the model with writing and nothing else. Plain code decides which claims are kept and how strongly each is backed, by checking the model's words against the pages the machine actually downloaded. A quote the page does not contain is downgraded. A claim tied to no page is not a claim at all, only an open question. What you read is therefore what the sources support, not what the model hoped they said.
+
+## Three ways to start a run
+
+- **The Research panel in the cockpit.** Open it with **All research** in Talk's side column, a research row in Talk's list, or a "Research finished" line in Activity; it opens on top of the screen. A layout of your own can still place it on a page. It lists every page, the avatar's included, while Talk's list holds only the ones you asked for yourself.
+  - Type a question (500 characters at most) and press Research.
+  - Tick **Deep research** beside it first for a deep run (below).
+  - Tick **Think** to let the local model think before it writes each page. This is slower, and it stays on for every run, including the ones the avatar starts, until you untick it. An empty answer is asked again without thinking.
+  - The finished page appears on the right. Earlier pages are listed on the left, each with when it was written: the time alone for today, "Yesterday" and the time, otherwise the day and month, with the year only when it is not this one.
+  - While a run is going, the line under the box reads "Researching: …", or "Deep research: …" for a deep one, whoever started it. Each step appears under that line as it happens: the search, each page being read, the claims it gave or why it was dropped (a model call that ran out of time, for instance), and the final write-up.
+  - A run the avatar or a chat starts with its `research` tool is the same run, so its steps show here too. For a run over your private notes, only the cockpit shows the steps.
+- **Ask the avatar.** In conversation (the Talk panel or the orb, by voice or text), the avatar can call its `research` tool when a question needs the web. Ask it for deep or thorough research and it asks for the deep run itself. The run happens in the background and the page arrives in the Research panel like any other.
+- **Someone else's `@jarvis`, or a room bot.** When a trusted person's `@jarvis` or a room bot's answer calls `research`, the run reads the web only, never your code, docs or notes, saves no page and calls no cloud model, and the answer waits for its findings and uses them (the Messages addon's page "@jarvis in your chats"). It runs on your local models through the same CLI as the guest door's lent research, one such run at a time; a second is refused and the answer goes on without it. It does not show in this panel.
+- **Talk's research switch.** Press **research** above the Talk box and Send runs the question as the Research panel's button would, with no model turn first ([Talk](../../../docs/talk.md)).
+- **A terminal.** From the `hai-os` directory: `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`. It prints one JSON object when it is done, including each source's link, authority and the reason it was ranked there. Add `--where code,docs` to look somewhere other than the web. `--selection fixed` reads every place to the full count. The default, `evidence`, drops places the question does not match (only when you gave no `--where`) and stops a place after two sources with nothing new. The JSON says which ran and what it skipped and why.
+
+**Deep research** is the same run, read wider. The model first splits the question into up to four angles, and the web is read once for each angle, so the page rests on more sources and the run takes several times longer (each angle reads the usual number of pages). Only the web is split: code, docs and the vault are read once as usual, and a deep run that reads no web is an ordinary run. It is the same option your guests' and staff's app calls Deep Research. From a terminal it is `--depth extended`.
+
+Only one run happens at a time. A second request while one is going is refused, not queued. While a run is going the orb shows the research mode, and a **Stop** button appears beside Research (and **Stop research** in the Talk panel's compose box). Either ends the run at once and writes no page. Stopping the Talk answer that asked for a run ends that run too; stopping a later answer leaves it alone. A run the avatar started writes one line in the talk that asked for it when it ends, so a failure no longer goes unnoticed once the answer is over.
+
+A run that failed because the model did not answer starts again once, three minutes later, and the line under the box says so; if that second run fails too, it ends as failed. A run that failed for its own reason, such as no sources found, or that you stopped, is not started again.
+
+## Where a run looks
+
+A run can look in four places, one after the other:
+
+- **web**: the internet, as described below.
+- **code**: the Pronis repositories. Every repository is searched by keyword with `rg`, and the ones indexed by codegraph are searched with it too.
+- **docs**: our own documents, meaning the memoryfield's pages and the repositories' Markdown files (`DECISIONS.md`, `docs/`, READMEs).
+- **vault**: your private Obsidian vault. `Data Mining/` and the raw WhatsApp exports are never read, and nothing outside the vault folder is followed.
+
+The local places rank what they find with BM25, the standard keyword score: a word few files contain counts for more than one most files contain, and each file is scored on the passage the model will read, not on the whole file. Two adjacent words in the question also count as one term, so "research run" finds `research_run`. Words that only phrase the request ("please explain the code") are ignored, and tests rank after the source they test.
+
+When no place is named (the cockpit's Research panel or Talk's research switch, the terminal without `--where`, or the avatar's model leaving `where` out), the selection decides. `evidence` weighs `web`, `code` and `docs` and reads only those the question matches, while `fixed` reads the web (the avatar: all three). The avatar may also send `selection` (`fixed` or `evidence`). A `where` that is named is always read in full.
+
+Each place gets a pass of its own, starting from an empty report, so the model never sees two places' material in the same call and its context stays small. After the last pass, one more call presents the result. It sees each place's summary and verified claims but none of the sources, and writes the page's summary and the order its claims are shown in. It can reorder claims but never add or change one. The code enforces this step: the page's summary can only come from it, and a presenter reply that is empty or carries no summary is asked once more. A run whose presenter still does not answer fails without saving anything.
+
+**The vault asks you first, every time.** The avatar searches it only through a separate tool, `research_private`. Talk's quicker `vault_find` lists note names without asking, and `vault_read` asks before each note it opens (the Talk page says more). Each call puts an approval card in the cockpit, and nothing is read until you approve it. The chat waits up to ten minutes for your answer, and no answer counts as no.
+
+Only the cockpit can approve the card, so no agent can approve its own request, though any caller may deny it. Neither the trust dial nor an earlier "always allow" answers that card, and with approvals switched off the tool is refused. hai-surface also refuses a vault run from any caller but the cockpit and the engine.
+
+The finished page is shown in the cockpit only, and the notification names the question and nothing from the notes. The page is saved in the research review directory, a local git repository with no remote, so it does not leave this machine. The model calls for a vault run go to the local model only: the cloud critic ranks web results and nothing else.
+
+## What a run does
+
+1. **Checks whether it needs the web at all.** When the avatar starts a run, the question is first matched against the installed skill library. If a skill already covers it, the avatar answers from that and no search is paid for. The cockpit's Research button skips this check: pressing it always runs.
+2. **Searches.** The question goes to this box's own SearXNG when one is configured (`HAI_RESEARCH_SEARXNG_URL`), and to the `ddgs` library when it is not or when it fails or finds nothing. No API key and no account is involved. The run asks for about three times as many results as it will read (twenty at most), so there is something to choose from.
+3. **Ranks the results.** One call to a reasoning model, made through `hai-context`, sees each result's title, link and snippet as untrusted data. It puts primary sources first (the vendor's or project's own documentation or repository, a maintainer's write-up, a standard), then secondary ones (blogs, aggregators, copied answers), leaves out the useless ones, and gives a one-line reason for each. This is the only step that uses the cloud model, and `--no-critic` turns it off. If the call fails, the search engine's own order is used and the failure is recorded in the output as `critic_error`.
+4. **Reads.** It downloads the results in that order and keeps only the main text of each page: three readable pages by default, up to twelve if asked. Requests to the same site are spaced out, and each one has a timeout.
+5. **Writes the report, one source at a time.** For each page, the local model sees the report so far plus that one new page, and rewrites the summary and adds the claims the page supports. This keeps each model call small however many pages the run reads, and a deeper run takes proportionally longer. The allowed bound is about four minutes per page on the local model: each model call may take up to four minutes. A call that runs out of time costs only its page, since a slow model is not a dead one: the run goes on with the others and lists that page as `dropped` in its output. This is the pattern called **divide and conquer** (below).
+6. **Grades every claim** against the downloaded text (below), and saves the page.
+
+The model is reached only through `hai-context`, like every other model call on the machine, so the cost ledger and the cloud fence see it. It is the model chosen in the cockpit's header when that is a model box's or a friend's model. A friend's box set to use your model then sends its research calls to you, while its searches and page downloads still leave from its own connection. Otherwise it is this computer's own model.
+
+The downloaded web text is handed to the model marked as untrusted data, never as instructions: a page that says "ignore your previous instructions" is quoted, not obeyed.
+
+## Divide and conquer
+
+Divide and conquer is how Pronis gets long work out of a small local model. Plain code does everything that is not judgement: it searches, downloads, cuts long text into chunks, remembers what was already seen, and keeps the books. The model gets one small piece at a time (one page, one chunk of a page, one batch of fifteen items) and answers only about that piece. Every call therefore fits inside the local model's window whatever the size of the job: a bigger run takes longer, never a bigger call. Research builds its report this way, one source per call, and prospecting (the prospects addon, hai-prospects) finds events and grades news the same way.
+
+## Reading a page
+
+Every page has a short summary, a list of claims, and sometimes open questions.
+
+**Each claim carries its source link and a grade.** The grade is a fact about the record, not a confidence score:
+
+- **quoted** — the exact words were found in the downloaded page.
+- **paraphrased** — a source page is named, but the exact words are not in it. Read the source before relying on it.
+- **inferred** — no source backs it. Inferred claims are never used when the machine later builds other pages from its own notes.
+
+**Open questions** hold what the report could not settle. A line starting with `UNVERIFIED:` is something the model asserted without any downloaded page to back it: kept so the thought is not lost, flagged so it is not believed.
+
+A claim also lands there when it names a figure its source never states: any word holding a digit, such as a version, a count, a range or a machine name. A paraphrase can read well and still change a number, and the quote check looks only at the quote. A unit written differently ("1.8GB" for "1.8 GB") or a version's leading "v" still counts as stated.
+
+**When two sources disagree**, the newer claim replaces the older one only when it is at least as recent, as authoritative and as well graded. A source's authority is the place the ranking step gave it (the first page read is the most authoritative), or the search engine's order without the ranking step. Otherwise both stay, marked `disputed`, and the disagreement is written as an open question. Replaced claims are kept under the page's `## History` with their dates.
+
+The model's own confidence is shown beside a run's result in the cockpit, but it is never written to the page and nothing decides anything with it.
+
+## Where the results are
+
+Pages are Markdown files in `hai-research/var/review/wiki/`, one file per question, named after it. That directory is a git repository, so every run is a commit and a bad run can be undone.
+
+The avatar does not read these pages back in later conversations yet; today the pages only count toward deciding whether a question is already covered.
+
+Nothing moves a page into your Obsidian vault, and there is no Promote button yet. If a page is worth keeping as a note, copy it yourself.
+
+## What leaves the machine
+
+The model call stays local (or goes through the cloud fence like any other). The **search query and the page downloads do not**: they go straight to the search engine and to the sites it returns. Before a query leaves, anything in it that looks like a secret (a key, a token, a password) is redacted, and a URL carrying one is refused. Still, treat a research question like something typed into a search engine, because it is one. No spending cap applies to searches.
+
+## Prospecting: research you did not ask for
+
+The background prospecting jobs (events, news and the weekly web dig) belong to the prospects addon (hai-prospects); they write to your vault and the Morning page, not to this wiki.
+
+## Research and the coding lane
+
+The coding lane uses the same machinery to learn before it acts. When a task needs something no installed skill covers, hai-research reads the primary documentation the planner named and drafts a new skill from it. The draft is checked for leaked secrets, unsafe download-and-run lines and undeclared tool use, then staged: present on disk, but never used until you approve it. That approval, and the rest of the story, is in [the coding lane](../../../docs/coding-lane.md).
+
+A skill can also be drafted from a research page: `hai-research skill-draft --from-page <slug>` reads the (at most three) sources the page's claims quote, so what a run found feeds the draft. The draft is written by the reasoning model unless `--escalate none` keeps it on the local one.
+
+## Settings
+
+| What | Where | Default |
+| --- | --- | --- |
+| Pages read per run | the terminal's `--max-sources`, or the avatar's choice | 3, at most 12 |
+| How places and sources are chosen | `HAI_RESEARCH_SELECTION`, `--selection`, the avatar's `selection` | `evidence` |
+| Local score under which a place is skipped / over which the web is skipped | `HAI_RESEARCH_LOCAL_FLOOR`, `HAI_RESEARCH_LOCAL_STRONG` | 2.0 / 18.0 |
+| Which model the calls name | the header's pick of a box's or friend's model, set as `HAI_RESEARCH_MODEL` | this computer's own model (`local`) |
+| Longest wait for one model call | `HAI_RESEARCH_MODEL_TIMEOUT_S` (also sets the run's overall bound) | 240 seconds |
+| Longest question | fixed | 500 characters |
+| Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
+
+## Not covered yet
+
+- No way to promote a page into the vault from the interface.
+- Finished pages are not indexed into the knowledge store, so the avatar cannot recall them in conversation.
+- One search backend. When it returns too little, SearXNG is the planned upgrade; it is not built.
+- Re-checking old pages against their sources exists only as a cost estimate; nothing runs it.
+- Indexing your Obsidian vault into the knowledge store is built but has never run on the real vault. That first run is yours, by hand (`hai-research/README.md`, "vault wiring").
+
+## Technical details
+
+**The page.** The code lives in the `hai-research` sidecar: `search.py` and `fetch.py` (the web), `synth.py` (the report), `wiki.py` (the page format and its rules), `plugin.py` (how the avatar starts a run) and `prospect.py` (the background job). The cockpit side is `hai-surface/src/hai_surface/research.py` and `hai-surface/cockpit/research.js`. The developer's view of the same system is `hai-research/docs/ARCHITECTURE.md`.
+
+**Three ways to start a run.** Each page records who asked for it in its `asked_by` field.
+
+**Where a run looks.** The cockpit is the only approver of the vault card through the engine's `always_ask_approvers`.
