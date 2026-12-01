@@ -69,8 +69,18 @@ def _hai_root() -> Path:
     return Path(os.environ.get("HAI_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3])
 
 
+def _configured_vault() -> str:
+    """`private` in ~/.config/hai/vaults.toml (HAI_VAULTS_FILE overrides it), the box's vault (hai-os D.179)."""
+    import tomllib
+    path = Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+    try:
+        return str(tomllib.loads(path.read_text(encoding="utf-8")).get("private") or "")
+    except (FileNotFoundError, tomllib.TOMLDecodeError):
+        return ""
+
+
 def _vault_root() -> Path:
-    return Path(os.environ.get("HAI_RESEARCH_VAULT") or "~/Documents/vault").expanduser()
+    return Path(os.environ.get("HAI_RESEARCH_VAULT") or _configured_vault() or "~/Documents/vault").expanduser()
 
 
 #: The private vault's name among the owner's vaults; the one a call names by default.

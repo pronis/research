@@ -220,3 +220,15 @@ def test_an_unpinned_agent_never_skips_the_card(team: Path, tmp_path: Path) -> N
 def test_a_broken_cardless_list_skips_no_card(pinned: Path) -> None:
     pinned.write_text('cardless = "team"\n' + pinned.read_text())
     assert VaultReadTool().skips_card({"path": "a.md"}) is False
+
+
+def test_the_local_vault_root_is_read_from_the_box_config(tmp_path, monkeypatch):
+    # hai-os D.179: the vault path is never named in a tracked file.
+    from hai_research import local
+    cfg = tmp_path / "vaults.toml"
+    cfg.write_text('private = "/srv/notes"\n')
+    monkeypatch.delenv("HAI_RESEARCH_VAULT", raising=False)
+    monkeypatch.setenv("HAI_VAULTS_FILE", str(cfg))
+    assert str(local._vault_root()) == "/srv/notes"
+    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "none.toml"))
+    assert str(local._vault_root()).endswith("/Documents/vault")
