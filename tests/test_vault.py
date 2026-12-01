@@ -104,7 +104,7 @@ def test_the_tools_are_registered_and_only_reading_asks_first(root: Path) -> Non
     assert ToolRegistry.get("vault_read") is VaultReadTool
     assert VaultFindTool().spec.requires_confirmation is False
     assert VaultReadTool().spec.requires_confirmation is True
-    found = VaultFindTool(root).execute(query="ingram")
+    found = VaultFindTool(root).execute(query="cloud plan")
     assert found.success and "- Work/Company/Cloud plan.md" in found.content
     read = VaultReadTool(root).execute(path="Work/Company/Cloud plan.md")
     assert read.success and "pricing" in read.content
