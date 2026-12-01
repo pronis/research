@@ -53,12 +53,10 @@ Source: https://github.com/mattpocock/skills. Modified.
 
 This project, Apache-2.0: `context-economy`, `load-state-before-acting`, `verify-before-claim`, `writing-code`, `sync-conflicts`, `personal-writing-style`.
 
-## Licence unverified
+## Other licences
 
-Not deleted; each needs a decision before the next public release.
-
-- `crafting-effective-readmes/references/art-of-readme.md`: headed "Source: hackergrrl/art-of-readme" (https://github.com/hackergrrl/art-of-readme). That repository answers 404 through the GitHub API on 2026-12-01 (renamed, moved or removed), so its licence could not be read; only a 2016 fork (bradparks/art-of-readme) turns up. The text is by Stephen Whitmore (hackergrrl); no licence is confirmed.
-- `graphify`: appears derived from Graphify-Labs/graphify (https://github.com/Graphify-Labs/graphify, copyright Safi Shamsi). That repository carries a `LICENSE` file that is Apache-2.0 and a `LICENSE-MIT` file, and has a `NOTICE`. The local `SKILL.md` and `reference.md` were not matched line by line against upstream, and the local files carry no licence header. If derived, Apache-2.0 requires keeping the upstream licence and NOTICE with the files.
+- `crafting-effective-readmes/references/art-of-readme.md`: "Art of README" by Stephen Whitmore (hackergrrl), licensed under the Creative Commons Attribution License 2.0 (http://creativecommons.org/licenses/by/2.0/), as the file's own License section says. The file keeps its source line and that section, which is the attribution the licence asks for. Its upstream repository (https://github.com/hackergrrl/art-of-readme) no longer answers.
+- `graphify`: derived from Graphify (https://github.com/Graphify-Labs/graphify), Apache License 2.0. Its NOTICE reads: "Graphify. Copyright 2026 Safi Shamsi and the Graphify contributors. This product is licensed under the Apache License, Version 2.0 (see LICENSE). Portions of this software were contributed under the MIT License prior to the relicensing and remain available under those terms." The files here were adapted for this project.
 
 ## Licence texts
 
