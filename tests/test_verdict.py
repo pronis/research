@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from hai_research.skills import Library
-from hai_research.verdict import (
+from pronis_research.skills import Library
+from pronis_research.verdict import (
     Task,
     Verdict,
     audit_line,

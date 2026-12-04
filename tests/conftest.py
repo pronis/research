@@ -31,7 +31,7 @@ def make_server():
 @pytest.fixture(autouse=True)
 def research_runs_elsewhere(tmp_path, monkeypatch):
     """`cmd_ask` records every run for the cockpit's run ledger; no test writes the owner's."""
-    from hai_research import cli
+    from pronis_research import cli
 
     monkeypatch.setattr(cli, "RUNS", tmp_path / "research-runs.jsonl")
 
@@ -46,6 +46,6 @@ def runs_read_no_real_place(monkeypatch):
 @pytest.fixture(autouse=True)
 def fetch_may_reach_the_fake_server(monkeypatch):
     """The fake server is on loopback, which `fetch_page` refuses by default."""
-    from hai_research import fetch
+    from pronis_research import fetch
 
     monkeypatch.setattr(fetch, "ALLOW_LOOPBACK", True)

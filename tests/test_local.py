@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from hai_research import local, synth
-from hai_research.taint import LOCAL
+from pronis_research import local, synth
+from pronis_research.taint import LOCAL
 
 # Trimmed from a real `codegraph explore --path hai-context --max-files 2 ...` run.
 CODEGRAPH_SAMPLE = """**Exploration: ledger cap escalation**

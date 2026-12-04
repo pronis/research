@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hai_research.scientist import interview as iv
+from pronis_research.scientist import interview as iv
 
 
 def scripted(answers: dict[str, str]) -> iv.InputFn:

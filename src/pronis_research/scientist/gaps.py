@@ -40,8 +40,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hai_research.skills import split_frontmatter
-from hai_research.taint import TAINT
+from pronis_research.skills import split_frontmatter
+from pronis_research.taint import TAINT
 
 SEED = Path(__file__).resolve().parents[3] / "seed"
 CATALOG_FILE = SEED / "catalog" / "catalog.json"

@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from hai_research.skills import DECIDER_FILE, Library, validate_skill_md
-from hai_research.vetter import vet
+from pronis_research.skills import DECIDER_FILE, Library, validate_skill_md
+from pronis_research.vetter import vet
 
 SEED = Path(__file__).resolve().parents[1] / "seed"
 INSTALL = SEED / "install.sh"

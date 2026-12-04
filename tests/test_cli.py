@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from hai_research.cli import cmd_ask, cmd_list, cmd_show, main
-from hai_research.panel import panel, validate
-from hai_research.polite import RateLimiter
-from hai_research.review import ReviewDir
-from hai_research.wiki import Page, Wiki
+from pronis_research.cli import cmd_ask, cmd_list, cmd_show, main
+from pronis_research.panel import panel, validate
+from pronis_research.polite import RateLimiter
+from pronis_research.review import ReviewDir
+from pronis_research.wiki import Page, Wiki
 
 QUESTION = "why did ruff win"
 
@@ -134,14 +134,14 @@ def test_ask_reports_a_failed_critic_and_still_answers(make_server, tmp_path):
 
 
 def test_the_critic_is_on_by_default_and_no_critic_turns_it_off():
-    from hai_research.cli import _build_parser
+    from pronis_research.cli import _build_parser
 
     assert _build_parser().parse_args(["ask", "q"]).critic is True
     assert _build_parser().parse_args(["ask", "--no-critic", "q"]).critic is False
 
 
 def test_where_is_a_comma_list_of_known_places_and_the_web_by_default(capsys):
-    from hai_research.cli import _build_parser
+    from pronis_research.cli import _build_parser
 
     parse = _build_parser().parse_args
     # None, not ["web"]: an omitted --where is how a run knows the caller did not choose.
@@ -255,7 +255,7 @@ def test_main_takes_the_argv_the_gateway_builds_and_refuses_too_many_sources(tmp
 
 
 def test_wiki_defaults_from_this_files_own_path_not_the_working_directory():
-    from hai_research.cli import DEFAULT_WIKI, REPO_ROOT
+    from pronis_research.cli import DEFAULT_WIKI, REPO_ROOT
 
     assert DEFAULT_WIKI == REPO_ROOT / "var" / "review" / "wiki"
     # REPO_ROOT is this repo and not whatever directory the gateway spawned us
@@ -269,7 +269,7 @@ def test_wiki_defaults_from_this_files_own_path_not_the_working_directory():
 
 def test_ask_records_the_run_for_the_ledger_even_when_it_fails(tmp_path, monkeypatch):
     """A `running` line, then `failed` under the same id, naming the job that started it."""
-    import hai_research.cli as cli
+    import pronis_research.cli as cli
 
     monkeypatch.setenv("HAI_RUN_PARENT", "prospect-1")
     with pytest.raises(ValueError):
@@ -295,7 +295,7 @@ def test_the_cli_starts_without_the_slow_libraries() -> None:
     import sys
 
     probe = (
-        "import sys, hai_research.cli;"
+        "import sys, pronis_research.cli;"
         "print(sorted(m for m in sys.modules if m.split('.')[0] in ('trafilatura', 'openjarvis')))"
     )
     proc = subprocess.run(
@@ -306,7 +306,7 @@ def test_the_cli_starts_without_the_slow_libraries() -> None:
 
 
 def test_selection_flag_takes_a_registered_name_and_defaults_to_the_setting(capsys):
-    from hai_research.cli import _build_parser
+    from pronis_research.cli import _build_parser
 
     parse = _build_parser().parse_args
     assert parse(["ask", "q"]).selection is None
@@ -318,8 +318,8 @@ def test_selection_flag_takes_a_registered_name_and_defaults_to_the_setting(caps
 def test_the_run_record_and_result_say_which_selection_ran_and_what_it_skipped(
     tmp_path, monkeypatch
 ):
-    import hai_research.cli as cli
-    from hai_research import synth
+    import pronis_research.cli as cli
+    from pronis_research import synth
 
     seen = {}
 
@@ -349,8 +349,8 @@ def test_the_run_record_and_result_say_which_selection_ran_and_what_it_skipped(
 
 def test_search_prints_the_hits_web_search_returns(monkeypatch, capsys):
     """The door's fallback when its SearXNG fails: the same chain `ask` searches with."""
-    from hai_research import cli
-    from hai_research.search import SearchResult
+    from pronis_research import cli
+    from pronis_research.search import SearchResult
 
     seen = {}
 
@@ -402,7 +402,7 @@ def test_a_page_an_agent_asked_for_carries_no_mark(make_server, tmp_path):
 
 
 def test_asked_by_takes_only_owner():
-    from hai_research.cli import _build_parser
+    from pronis_research.cli import _build_parser
 
     parse = _build_parser().parse_args
     assert parse(["ask", "q"]).asked_by == ""
@@ -414,8 +414,8 @@ def test_asked_by_takes_only_owner():
 def test_each_run_is_its_own_task_for_the_cloud_caps(tmp_path, monkeypatch):
     """Every run sent `x-hai-task: research`, so hai-context's per-task cap summed every
     research call ever made and refused the model estimate's at $0.41 of $0.50 (2026-11-23)."""
-    import hai_research.cli as cli
-    from hai_research import synth
+    import pronis_research.cli as cli
+    from pronis_research import synth
 
     tasks = []
 

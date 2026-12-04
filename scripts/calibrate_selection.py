@@ -3,7 +3,7 @@
 Run: .venv/bin/python scripts/calibrate_selection.py. Scores the HAI OS code and docs roots;
 the private vault is not scored. Last run 2026-10-31 set LOCAL_FLOOR 2.0, LOCAL_STRONG 18.0.
 """
-from hai_research.local import best_local_score
+from pronis_research.local import best_local_score
 
 Q = [
  ("in", "how does the guest door check identity"),

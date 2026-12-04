@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from hai_research.scientist import __main__ as session
-from hai_research.scientist import gaps
-from hai_research.scientist import inventory as inv
-from hai_research.taint import TAINT
+from pronis_research.scientist import __main__ as session
+from pronis_research.scientist import gaps
+from pronis_research.scientist import inventory as inv
+from pronis_research.taint import TAINT
 from tests.test_populate import DocsHandler, draft, scripted_by_task
 from tests.test_skills import seeded  # noqa: F401
 
@@ -122,7 +122,7 @@ def make_scientist(tmp_path: Path, library_root: Path, base: str, answers: list[
 
 
 def _library(root: Path):
-    from hai_research.skills import Library
+    from pronis_research.skills import Library
 
     return Library.load(root)
 

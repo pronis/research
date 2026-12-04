@@ -7,8 +7,8 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from hai_research.fetch import FetchedPage
-from hai_research.synth import (
+from pronis_research.fetch import FetchedPage
+from pronis_research.synth import (
     DEFAULT_PROXY,
     MAX_LINKS,
     REPORT_CHARS,
@@ -24,8 +24,8 @@ from hai_research.synth import (
     render_report,
     verify,
 )
-from hai_research.taint import TAINT
-from hai_research.wiki import PARAPHRASED, Claim
+from pronis_research.taint import TAINT
+from pronis_research.wiki import PARAPHRASED, Claim
 
 SOURCE_TEXT = "Ruff replaced flake8 and isort in one binary. It is written in Rust."
 
@@ -347,7 +347,7 @@ def test_this_lane_presents_its_own_token_not_the_gateway_s(tmp_path):
     """Research reads untrusted web pages and then talks to the proxy. Holding
     the gateway's secret would let an injected page reach hai-context's cloud
     escalation lane, which admits `gateway` alone."""
-    from hai_research.synth import read_token, token_path
+    from pronis_research.synth import read_token, token_path
 
     (tmp_path / "tokens").mkdir()
     (tmp_path / "tokens" / "research").write_text("research-secret\n")
@@ -364,7 +364,7 @@ def test_this_lane_presents_its_own_token_not_the_gateway_s(tmp_path):
 def test_a_box_with_no_token_store_still_reads_the_shared_file(tmp_path):
     """Before `install.sh` mints the set there is only the one shared secret,
     which every caller presents already — falling back keeps that box running."""
-    from hai_research.synth import read_token, token_path
+    from pronis_research.synth import read_token, token_path
 
     legacy = tmp_path / "token"
     legacy.write_text("shared-local-token\n")

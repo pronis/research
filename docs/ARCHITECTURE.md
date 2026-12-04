@@ -41,20 +41,20 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 
 | path | what it is |
 | --- | --- |
-| `src/hai_research/search.py`, `fetch.py`, `polite.py`, `taint.py` | Stage 1: search, read, pace, taint |
-| `src/hai_research/wiki.py` | Stage 2: the LLM-Wiki engine — claims, grades, supersession, `lint` |
-| `src/hai_research/local.py` | Stage 1, local: code, documents and the vault as pages, no model |
-| `src/hai_research/synth.py` | Stage 3: a question in, a cited wiki page out, from the local model, one pass per place then the presenter |
-| `src/hai_research/plugin.py` | the engine-facing `research` tool (`[plugins] modules`), verdict first, run in the background |
-| `src/hai_research/panel.py` | the presentation sink: a wiki page as an A2UI panel payload |
-| `src/hai_research/review.py` | the review directory, one commit per background pass |
-| `src/hai_research/verdict.py` | the mechanical capability verdict |
-| `src/hai_research/learn.py` | Stage 3's learn-first: read the primary docs, draft a skill, stage it |
-| `src/hai_research/vetter.py` | the two gates every drafted or imported skill passes |
-| `src/hai_research/skills.py` | the skill library — seeded, never cold, one decider file on top |
-| `src/hai_research/verdict.py` | Stage 4: the mechanical capability verdict (`can` / `learn-first` / `escalate`) |
-| `src/hai_research/hai_changes.py` | `hai-changes since <ref\|date>` — what background passes did while the owner was away |
-| `src/hai_research/scientist/` | S0–S7: inventory, gaps, interview, plan, populate, adoption, bench — one arc with a person present |
+| `src/pronis_research/search.py`, `fetch.py`, `polite.py`, `taint.py` | Stage 1: search, read, pace, taint |
+| `src/pronis_research/wiki.py` | Stage 2: the LLM-Wiki engine — claims, grades, supersession, `lint` |
+| `src/pronis_research/local.py` | Stage 1, local: code, documents and the vault as pages, no model |
+| `src/pronis_research/synth.py` | Stage 3: a question in, a cited wiki page out, from the local model, one pass per place then the presenter |
+| `src/pronis_research/plugin.py` | the engine-facing `research` tool (`[plugins] modules`), verdict first, run in the background |
+| `src/pronis_research/panel.py` | the presentation sink: a wiki page as an A2UI panel payload |
+| `src/pronis_research/review.py` | the review directory, one commit per background pass |
+| `src/pronis_research/verdict.py` | the mechanical capability verdict |
+| `src/pronis_research/learn.py` | Stage 3's learn-first: read the primary docs, draft a skill, stage it |
+| `src/pronis_research/vetter.py` | the two gates every drafted or imported skill passes |
+| `src/pronis_research/skills.py` | the skill library — seeded, never cold, one decider file on top |
+| `src/pronis_research/verdict.py` | Stage 4: the mechanical capability verdict (`can` / `learn-first` / `escalate`) |
+| `src/pronis_research/hai_changes.py` | `hai-changes since <ref\|date>` — what background passes did while the owner was away |
+| `src/pronis_research/scientist/` | S0–S7: inventory, gaps, interview, plan, populate, adoption, bench — one arc with a person present |
 | `seed/` | the seeded library: `catalog`, `manuals`, `shelf`, `skills`, and `DECIDER.md` |
 
 ## Gate

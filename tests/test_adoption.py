@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from hai_research.scientist import adoption, gaps
-from hai_research.scientist.plan import DECISION_ACCEPTED, PROVENANCE_OWNER, Ledger, PlanItem
+from pronis_research.scientist import adoption, gaps
+from pronis_research.scientist.plan import DECISION_ACCEPTED, PROVENANCE_OWNER, Ledger, PlanItem
 
 ADOPTED_AT = "2026-08-01T00:00:00+00:00"
 NOW = adoption._parse_at("2026-09-06T00:00:00+00:00")

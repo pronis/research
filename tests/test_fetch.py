@@ -7,9 +7,9 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from hai_research.fetch import FetchError, fetch_page
-from hai_research.polite import RateLimiter
-from hai_research.taint import TAINT
+from pronis_research.fetch import FetchError, fetch_page
+from pronis_research.polite import RateLimiter
+from pronis_research.taint import TAINT
 
 ARTICLE_HTML = b"""<html><head><title>Test article</title></head>
 <body><article><h1>Test article</h1>
@@ -84,7 +84,7 @@ def test_fetch_page_refuses_a_scheme_other_than_http(url):
     ],
 )
 def test_fetch_page_refuses_loopback_link_local_and_private_hosts(url, monkeypatch):
-    monkeypatch.setattr("hai_research.fetch.ALLOW_LOOPBACK", False)
+    monkeypatch.setattr("pronis_research.fetch.ALLOW_LOOPBACK", False)
     with pytest.raises(FetchError, match="non-public"):
         fetch_page(url, limiter=RateLimiter(0))
 

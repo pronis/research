@@ -9,10 +9,10 @@ import json
 
 import pytest
 
-from hai_research import cli, synth
-from hai_research.polite import RateLimiter
-from hai_research.synth import ANGLES_PROMPT, PRESENT_PROMPT, SynthError, research
-from hai_research.wiki import Wiki
+from pronis_research import cli, synth
+from pronis_research.polite import RateLimiter
+from pronis_research.synth import ANGLES_PROMPT, PRESENT_PROMPT, SynthError, research
+from pronis_research.wiki import Wiki
 from tests.test_depth import ANGLE_1, ANGLE_2, QUESTION, WebHandler, searcher
 
 HITS = {QUESTION: ["a", "b"], ANGLE_1: ["a"], ANGLE_2: ["c"]}

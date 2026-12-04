@@ -12,9 +12,9 @@ import re
 
 import pytest
 
-from hai_research import synth
-from hai_research.fetch import FetchedPage
-from hai_research.synth import (
+from pronis_research import synth
+from pronis_research.fetch import FetchedPage
+from pronis_research.synth import (
     PRESENT_PROMPT,
     SELECTIONS,
     SYSTEM_PROMPT,
@@ -22,7 +22,7 @@ from hai_research.synth import (
     SynthError,
     research,
 )
-from hai_research.wiki import Wiki
+from pronis_research.wiki import Wiki
 
 QUESTION = "how does the guest door check identity"
 

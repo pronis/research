@@ -11,9 +11,9 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from hai_research.polite import RateLimiter
-from hai_research.search import SearchError, web_search
-from hai_research.taint import TAINT
+from pronis_research.polite import RateLimiter
+from pronis_research.search import SearchError, web_search
+from pronis_research.taint import TAINT
 
 RESULTS = [
     {"title": "First", "href": "http://example.test/a", "body": "alpha snippet"},

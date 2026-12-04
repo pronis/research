@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from hai_research.scientist import interview as iv
-from hai_research.scientist.distill import (
+from pronis_research.scientist import interview as iv
+from pronis_research.scientist.distill import (
     DistillError,
     Triple,
     build_prompt,

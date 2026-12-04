@@ -6,10 +6,10 @@ import json
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-from hai_research.scientist import populate as pop
-from hai_research.scientist.plan import PROVENANCE_EXTERNAL, PlanItem
-from hai_research.skills import Library
-from hai_research.taint import TAINT
+from pronis_research.scientist import populate as pop
+from pronis_research.scientist.plan import PROVENANCE_EXTERNAL, PlanItem
+from pronis_research.skills import Library
+from pronis_research.taint import TAINT
 from tests.test_skills import seeded  # noqa: F401
 
 DOC = "Caddy serves sites from a Caddyfile. The reverse_proxy directive forwards to an upstream."

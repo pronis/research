@@ -42,8 +42,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hai_research.skills import STAGED_DIR, Library, LibraryError
-from hai_research.synth import ChatFn, proxy_chat
+from pronis_research.skills import STAGED_DIR, Library, LibraryError
+from pronis_research.synth import ChatFn, proxy_chat
 
 from . import gaps, interview, inventory, plan, populate
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from hai_research.panel import COMPONENTS, PANEL_EVENT, PanelError, custom_event, panel, validate
-from hai_research.wiki import DISPUTED, Claim, Page
+from pronis_research.panel import COMPONENTS, PANEL_EVENT, PanelError, custom_event, panel, validate
+from pronis_research.wiki import DISPUTED, Claim, Page
 
 
 def a_page() -> Page:
@@ -105,6 +105,6 @@ def test_the_envelope_is_the_spec_1_custom_event():
 def test_the_schema_catches_what_the_cockpit_would_only_show_as_unknown(bad):
     assert validate(bad)
     with pytest.raises(PanelError):
-        from hai_research.panel import assert_panel
+        from pronis_research.panel import assert_panel
 
         assert_panel(bad)

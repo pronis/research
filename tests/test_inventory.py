@@ -6,7 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from hai_research.scientist import inventory as inv
+from pronis_research.scientist import inventory as inv
 
 
 def skill_md(name: str, description: str) -> str:
