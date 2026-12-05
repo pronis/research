@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from pronis_research.scientist import bench
-from pronis_research.scientist import plan as pl
+from research.scientist import bench
+from research.scientist import plan as pl
 
 
 def skill_item(**over) -> pl.PlanItem:

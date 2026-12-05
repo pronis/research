@@ -34,14 +34,14 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from pronis_research.skills import (  # noqa: E402
+from research.skills import (  # noqa: E402
     KNOWN_FRONTMATTER_FIELDS,
     SKILL_TOKEN_BUDGET,
     approx_tokens,
     split_frontmatter,
     validate_skill_md,
 )
-from pronis_research.vetter import _TOOL_MARKERS, vet  # noqa: E402
+from research.vetter import _TOOL_MARKERS, vet  # noqa: E402
 
 SOURCE = Path("~/.claude/skills")
 HERE = Path(__file__).resolve().parent

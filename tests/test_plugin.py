@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 from openjarvis.core.registry import ToolRegistry
 
-from pronis_research import plugin
-from pronis_research.plugin import (
+from research import plugin
+from research.plugin import (
     PrivateResearchTool,
     ResearchTool,
     ResearchToolError,
@@ -21,7 +21,7 @@ from pronis_research.plugin import (
     start_run,
     wiki_coverage,
 )
-from pronis_research.verdict import Verdict
+from research.verdict import Verdict
 from tests.test_skills import seeded  # noqa: F401
 
 
@@ -189,7 +189,7 @@ def test_start_run_speaks_the_gateway_protocol(tmp_path: Path, monkeypatch):
         principals.append(principal)
         return f"s3cret-{principal}"
 
-    monkeypatch.setattr("pronis_research.plugin.read_token", read_token)
+    monkeypatch.setattr("research.plugin.read_token", read_token)
     seen: dict = {}
 
     def handler(connection):
@@ -223,7 +223,7 @@ def test_start_run_speaks_the_gateway_protocol(tmp_path: Path, monkeypatch):
 
 
 def test_a_dead_surface_is_one_message(monkeypatch):
-    monkeypatch.setattr("pronis_research.plugin.read_token", lambda principal="research": "s3cret")
+    monkeypatch.setattr("research.plugin.read_token", lambda principal="research": "s3cret")
     with pytest.raises(ResearchToolError, match="did not take the run"):
         start_run("why", url="ws://127.0.0.1:1", timeout=2)
 
@@ -241,22 +241,22 @@ def test_the_plugin_never_drags_the_web_stack_into_the_engine() -> None:
     silently never exists.
     """
     probe = (
-        "import sys, pronis_research.plugin;"
-        "print(sorted(m for m in sys.modules if m.startswith('pronis_research.')))"
+        "import sys, research.plugin;"
+        "print(sorted(m for m in sys.modules if m.startswith('research.')))"
     )
     proc = subprocess.run(
         [sys.executable, "-c", probe], capture_output=True, text=True, timeout=60
     )
     assert proc.returncode == 0, proc.stderr
     loaded = proc.stdout.strip()
-    assert "pronis_research.synth" not in loaded, loaded
-    assert "pronis_research.cli" not in loaded, loaded
+    assert "research.synth" not in loaded, loaded
+    assert "research.cli" not in loaded, loaded
 
 
 def test_the_engine_side_constants_match_the_lane_they_mirror() -> None:
     # Restated rather than imported, so this is the only thing stopping them
     # drifting apart. This test runs in the venv that can import both.
-    from pronis_research import cli, synth
+    from research import cli, synth
 
     assert plugin.MAX_QUESTION_CHARS == cli.MAX_QUESTION_CHARS
     assert plugin.DEFAULT_SOURCES == synth.DEFAULT_MAX_SOURCES
@@ -328,7 +328,7 @@ def test_a_named_where_is_passed_as_given(tool, monkeypatch):
 
 
 def test_selection_setting_names_match_synth():
-    from pronis_research import synth
+    from research import synth
 
     assert plugin.SELECTION_ENV == synth.SELECTION_ENV
     assert plugin.DEFAULT_SELECTION == synth.DEFAULT_SELECTION

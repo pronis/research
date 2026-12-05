@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from pronis_research.skills import MAX_LIST_FIELD_ITEMS, SKILL_TOKEN_BUDGET
-from pronis_research.vetter import VetError, size_violation, vet, vet_frontmatter, vet_static
+from research.skills import MAX_LIST_FIELD_ITEMS, SKILL_TOKEN_BUDGET
+from research.vetter import VetError, size_violation, vet, vet_frontmatter, vet_static
 
 GOOD_SKILL = (
     "---\nname: caddy-check\ndescription: Validate a Caddyfile\n"

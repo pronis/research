@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 
-from pronis_research.polite import RateLimiter
+from research.polite import RateLimiter
 
 
 def test_first_call_never_waits():

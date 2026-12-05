@@ -1,4 +1,4 @@
-"""The module name the engine's plugin loader imports: ``pronis_research.plugin``.
+"""The module name the engine's plugin loader imports: ``research.plugin``.
 
 Importing it registers the `research` and `research_private` tools in
 ``ToolRegistry``, and `vault_find` and `vault_read`, Talk's quick look into the

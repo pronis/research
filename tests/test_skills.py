@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from pronis_research.skills import (
+from research.skills import (
     DECIDER_FILE,
     DECIDER_TOKEN_BUDGET,
     STAGED_DIR,

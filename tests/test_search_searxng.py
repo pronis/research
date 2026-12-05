@@ -9,10 +9,10 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from pronis_research import search
-from pronis_research.polite import RateLimiter
-from pronis_research.search import SearchError, web_search
-from pronis_research.taint import TAINT
+from research import search
+from research.polite import RateLimiter
+from research.search import SearchError, web_search
+from research.taint import TAINT
 
 ANSWER = {
     "results": [

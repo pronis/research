@@ -27,11 +27,11 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from pronis_research.fetch import DEFAULT_MIN_INTERVAL
-from pronis_research.learn import StagedSkill, learn
-from pronis_research.polite import RateLimiter
-from pronis_research.skills import Library, LibraryError
-from pronis_research.synth import ChatFn, SynthError, proxy_chat
+from research.fetch import DEFAULT_MIN_INTERVAL
+from research.learn import StagedSkill, learn
+from research.polite import RateLimiter
+from research.skills import Library, LibraryError
+from research.synth import ChatFn, SynthError, proxy_chat
 
 from .plan import SKILL_KIND, PlanItem
 

@@ -48,7 +48,7 @@ from .synth import (
 )
 from .wiki import PARAPHRASED, QUOTED, Wiki, parse, render
 
-# `hai-research/src/pronis_research/cli.py` -> `hai-research`. Resolved from this
+# `hai-research/src/research/cli.py` -> `hai-research`. Resolved from this
 # file rather than `Path.cwd()` because the gateway that spawns this CLI runs
 # from its own repo, not this one — a cwd-relative default would point at
 # whatever directory the gateway happened to start in.

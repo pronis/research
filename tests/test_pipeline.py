@@ -14,10 +14,10 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from pronis_research.panel import custom_event, validate
-from pronis_research.polite import RateLimiter
-from pronis_research.synth import HUB_LINK, PRESENT_PROMPT, SynthError, proxy_chat, research
-from pronis_research.wiki import PARAPHRASED, QUOTED, Page, Wiki
+from research.panel import custom_event, validate
+from research.polite import RateLimiter
+from research.synth import HUB_LINK, PRESENT_PROMPT, SynthError, proxy_chat, research
+from research.wiki import PARAPHRASED, QUOTED, Page, Wiki
 
 QUESTION = "what replaced flake8 and isort in python linting"
 

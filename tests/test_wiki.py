@@ -6,7 +6,7 @@ import dataclasses
 
 import pytest
 
-from pronis_research.wiki import (
+from research.wiki import (
     DISPUTED,
     INFERRED,
     PARAPHRASED,

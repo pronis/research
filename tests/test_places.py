@@ -11,11 +11,11 @@ import json
 
 import pytest
 
-from pronis_research import synth
-from pronis_research.fetch import FetchedPage
-from pronis_research.local import LocalError
-from pronis_research.synth import PRESENT_PROMPT, SYSTEM_PROMPT, SynthError, research
-from pronis_research.wiki import Wiki
+from research import synth
+from research.fetch import FetchedPage
+from research.local import LocalError
+from research.synth import PRESENT_PROMPT, SYSTEM_PROMPT, SynthError, research
+from research.wiki import Wiki
 
 QUESTION = "how does the gateway start a research run"
 TEXT = {

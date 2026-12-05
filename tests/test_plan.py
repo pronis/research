@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from pronis_research.scientist import plan as pl
-from pronis_research.skills import STAGED_DIR, Library
-from pronis_research.taint import TAINT
+from research.scientist import plan as pl
+from research.skills import STAGED_DIR, Library
+from research.taint import TAINT
 from tests.test_skills import seeded  # noqa: F401
 
 
