@@ -57,3 +57,13 @@ def test_old_module_name_runs_the_new_main():
 def test_importing_the_old_name_warns_nothing():
     done = run("import hai_research")
     assert done.returncode == 0, done.stderr
+
+
+def test_research_is_this_repos_package():
+    # The plain name is also a folder in the composition root: rule out a namespace package.
+    done = subprocess.run(
+        [sys.executable, "-c", "import research; print(research.__file__)"],
+        capture_output=True, text=True, check=False, env={"PYTHONPATH": SRC},
+    )
+    assert done.returncode == 0, done.stderr
+    assert Path(done.stdout.strip()).resolve().parent == (Path(SRC) / "research").resolve()
