@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from hai_research.hai_changes import format_changes, main
-from hai_research.review import ReviewDir
+from research.hai_changes import format_changes, main
+from research.review import ReviewDir
 
 
 def test_write_creates_one_commit_per_pass(tmp_path):

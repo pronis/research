@@ -27,11 +27,11 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from hai_research.fetch import DEFAULT_MIN_INTERVAL
-from hai_research.learn import StagedSkill, learn
-from hai_research.polite import RateLimiter
-from hai_research.skills import Library, LibraryError
-from hai_research.synth import ChatFn, SynthError, proxy_chat
+from research.fetch import DEFAULT_MIN_INTERVAL
+from research.learn import StagedSkill, learn
+from research.polite import RateLimiter
+from research.skills import Library, LibraryError
+from research.synth import ChatFn, SynthError, proxy_chat
 
 from .plan import SKILL_KIND, PlanItem
 

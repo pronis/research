@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from hai_research.learn import build_prompt, learn, parse_reply
-from hai_research.skills import STAGED_DIR, Library, LibraryError
-from hai_research.synth import SynthError
-from hai_research.taint import TAINT
-from hai_research.verdict import Task, Verdict, decide
-from hai_research.vetter import VetError
-from hai_research.wiki import Page, Wiki
+from research.learn import build_prompt, learn, parse_reply
+from research.skills import STAGED_DIR, Library, LibraryError
+from research.synth import SynthError
+from research.taint import TAINT
+from research.verdict import Task, Verdict, decide
+from research.vetter import VetError
+from research.wiki import Page, Wiki
 from tests.test_skills import seeded  # noqa: F401
 
 DOC = "Caddy serves sites from a Caddyfile. The reverse_proxy directive forwards to an upstream."
@@ -126,7 +126,7 @@ def test_skill_draft_stages_into_a_root_with_no_decider_and_never_shadows_a_skil
     tmp_path: Path, make_server
 ):
     """The coding lane's root is the owner's own: no DECIDER.md, skills this parser never saw."""
-    from hai_research.cli import cmd_skill_draft
+    from research.cli import cmd_skill_draft
 
     root = tmp_path / "skills"
     (root / "odd-owner-skill").mkdir(parents=True)
@@ -151,8 +151,8 @@ def test_skill_draft_stages_into_a_root_with_no_decider_and_never_shadows_a_skil
 
 
 def test_from_page_takes_the_quoted_sources_then_paraphrased_at_most_three(tmp_path: Path):
-    from hai_research.cli import page_docs
-    from hai_research.wiki import Claim
+    from research.cli import page_docs
+    from research.wiki import Claim
 
     def claim(text, url, grade, quote=None):
         return Claim(text=text, source_url=url, grade=grade, quote=quote)
@@ -179,8 +179,8 @@ def test_from_page_takes_the_quoted_sources_then_paraphrased_at_most_three(tmp_p
 
 
 def test_skill_draft_escalates_to_reason_unless_told_none(tmp_path: Path):
-    from hai_research.cli import _build_parser, _draft_chat
-    from hai_research.synth import proxy_chat
+    from research.cli import _build_parser, _draft_chat
+    from research.synth import proxy_chat
 
     args = _build_parser().parse_args(["skill-draft", "--root", "r", "--task", "t", "--doc", "u"])
     assert args.escalate == "reason"
@@ -191,7 +191,7 @@ def test_skill_draft_escalates_to_reason_unless_told_none(tmp_path: Path):
 def test_skill_draft_from_page_reads_the_wiki_it_is_given(tmp_path: Path, capsys):
     import json
 
-    from hai_research.cli import main
+    from research.cli import main
 
     wiki = Wiki(tmp_path / "wiki")
     wiki.save(Page(slug="empty", title="e", links=["x"], claims=[]))

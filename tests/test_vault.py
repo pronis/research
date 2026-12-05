@@ -9,8 +9,8 @@ import pytest
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.security.taint import TaintLabel
 
-from hai_research import local, vault
-from hai_research.plugin import VaultFindTool, VaultReadTool
+from research import local, vault
+from research.plugin import VaultFindTool, VaultReadTool
 
 SECRET = "raw-export-line"
 
@@ -224,7 +224,7 @@ def test_a_broken_cardless_list_skips_no_card(pinned: Path) -> None:
 
 def test_the_local_vault_root_is_read_from_the_box_config(tmp_path, monkeypatch):
     # hai-os D.179: the vault path is never named in a tracked file.
-    from hai_research import local
+    from research import local
     cfg = tmp_path / "vaults.toml"
     cfg.write_text('private = "/srv/notes"\n')
     monkeypatch.delenv("HAI_RESEARCH_VAULT", raising=False)

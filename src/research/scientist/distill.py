@@ -37,7 +37,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from hai_research.synth import ChatFn, SynthError, proxy_chat
+from research.synth import ChatFn, SynthError, proxy_chat
 
 from .interview import STATUS_ANSWERED, IntentBrief
 

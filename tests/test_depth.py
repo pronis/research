@@ -14,10 +14,10 @@ from http.server import BaseHTTPRequestHandler
 
 import pytest
 
-from hai_research import synth
-from hai_research.fetch import FetchedPage
-from hai_research.polite import RateLimiter
-from hai_research.synth import (
+from research import synth
+from research.fetch import FetchedPage
+from research.polite import RateLimiter
+from research.synth import (
     ANGLE_CHARS,
     ANGLES_PROMPT,
     MAX_ANGLES,
@@ -27,7 +27,7 @@ from hai_research.synth import (
     research,
     split_angles,
 )
-from hai_research.wiki import Wiki
+from research.wiki import Wiki
 
 QUESTION = "what replaced flake8 and isort in python linting"
 ANGLE_1 = "what is ruff and what does it replace"
@@ -284,7 +284,7 @@ CLAIM_KEYS = {"text", "url", "quote"}
 
 
 def _cli_ask(wiki, base, **kw):
-    from hai_research.cli import cmd_ask
+    from research.cli import cmd_ask
 
     return cmd_ask(
         wiki, QUESTION, chat=Model(), max_sources=2,
@@ -309,7 +309,7 @@ def test_ask_carries_depth_angles_digest_and_claims_in_both_modes(make_server, t
 
 
 def test_a_paraphrased_claim_has_a_null_quote(make_server, tmp_path):
-    from hai_research.cli import cmd_ask
+    from research.cli import cmd_ask
 
     class Paraphrase(Model):
         def __call__(self, messages):
@@ -331,7 +331,7 @@ def test_a_paraphrased_claim_has_a_null_quote(make_server, tmp_path):
 def test_no_save_writes_nothing_and_commits_nothing_and_keeps_no_question(
     make_server, tmp_path, monkeypatch
 ):
-    import hai_research.cli as cli
+    import research.cli as cli
 
     review = tmp_path / "review"
     wiki_dir = review / "wiki"
@@ -352,7 +352,7 @@ def test_no_save_writes_nothing_and_commits_nothing_and_keeps_no_question(
 
 
 def test_a_saved_ask_still_commits_and_records_the_question(make_server, tmp_path):
-    import hai_research.cli as cli
+    import research.cli as cli
 
     wiki = Wiki(tmp_path / "review" / "wiki")
     with make_server(WebHandler) as base:
@@ -362,7 +362,7 @@ def test_a_saved_ask_still_commits_and_records_the_question(make_server, tmp_pat
 
 
 def test_the_cli_flags_reach_the_run_and_no_save_leaves_the_wiki_dir_alone(tmp_path, monkeypatch):
-    import hai_research.cli as cli
+    import research.cli as cli
 
     seen = {}
 
@@ -379,7 +379,7 @@ def test_the_cli_flags_reach_the_run_and_no_save_leaves_the_wiki_dir_alone(tmp_p
 
 
 def test_the_cli_refuses_an_unknown_depth():
-    from hai_research.cli import _build_parser
+    from research.cli import _build_parser
 
     with pytest.raises(SystemExit):
         _build_parser().parse_args(["ask", "q", "--depth", "deep"])

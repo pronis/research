@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-import hai_research.fence as fence
-from hai_research.fence import url_leaks
-from hai_research.fetch import FetchError, fetch_page
-from hai_research.polite import RateLimiter
-from hai_research.search import web_search
+import research.fence as fence
+from research.fence import url_leaks
+from research.fetch import FetchError, fetch_page
+from research.polite import RateLimiter
+from research.search import web_search
 
 SECRET = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA"
 PII = "owner@example.test"
