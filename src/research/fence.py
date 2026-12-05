@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import re
 
-# Copied verbatim from hai_context/egress.py — ordered, longest shapes first, so a
+# Copied verbatim from context/egress.py — ordered, longest shapes first, so a
 # key is redacted as a key rather than half-eaten by a looser pattern.
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (

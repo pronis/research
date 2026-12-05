@@ -22,7 +22,7 @@ SECRET = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA"
 PII = "owner@example.test"
 
 HAI_CONTEXT_EGRESS = (
-    Path(__file__).resolve().parents[2] / "hai-context/src/hai_context/egress.py"
+    Path(__file__).resolve().parents[2] / "hai-context/src/context/egress.py"
 )
 
 
