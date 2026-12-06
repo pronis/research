@@ -8,7 +8,7 @@ It owns **the capability verdict** — `can` / `learn-first` / `escalate` — fo
 
 Callers do their own work: a wiki page is a _proposal_ in a review directory until the owner promotes it, and a drafted skill is staged behind an approval, present but inert.
 
-The lane runs on **divide and conquer**: plain code searches, reads, chunks and keeps the books, and the local model sees one piece per call (`synth.py` folds one source at a time into the page so far). A deeper run is longer, never a larger call. A run can look in several places (the web, our code, our documents, the owner's vault); each place gets its own pass with its own report so far, and a final presenter call, which code never skips, writes the page's digest and orders the verified claims. pronis's prospecting jobs reuse the pattern, and this lane's `ddgs` and `trafilatura` through a subprocess (`pronis/docs/research.md`).
+The lane runs on **divide and conquer**: plain code searches, reads, chunks and keeps the books, and the local model sees one piece per call (`synth.py` folds one source at a time into the page so far). A deeper run is longer, never a larger call. A run can look in several places (the web, our code, our documents, the owner's vault); each place gets its own pass with its own report so far, and a final presenter call, which code never skips, writes the page's digest and orders the verified claims. pronis's prospecting jobs reuse the pattern, and this lane's `ddgs` and `trafilatura` through a subprocess (`docs/pages/research.md`).
 
 ## Contract
 
