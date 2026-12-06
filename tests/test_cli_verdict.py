@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from hai_research.cli import main
+from research.cli import main
 from tests.test_skills import seeded  # noqa: F401
 
 DIFF_TASK = "Review a diff for bugs and over-engineering"

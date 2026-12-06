@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from hai_research.scientist import gaps
+from research.scientist import gaps
 
 SEED = Path(__file__).resolve().parents[1] / "seed"
 

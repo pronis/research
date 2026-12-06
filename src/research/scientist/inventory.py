@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hai_research.skills import LibraryError, validate_skill_md
+from research.skills import LibraryError, validate_skill_md
 
 # Never let either identifier leave this process (privacy, non-negotiable).
 _SECRET_KEYS = frozenset({"userID", "machineID"})

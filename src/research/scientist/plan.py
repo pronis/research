@@ -42,9 +42,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from hai_research.learn import stage as stage_skill_package
-from hai_research.skills import Library
-from hai_research.taint import TAINT
+from research.learn import stage as stage_skill_package
+from research.skills import Library
+from research.taint import TAINT
 
 # Where an item came from. Owner-derived is anything read off his own machine,
 # his own exported catalog, or his own interview answers; external is anything

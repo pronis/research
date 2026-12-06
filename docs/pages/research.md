@@ -126,7 +126,7 @@ A skill can also be drafted from a research page: `hai-research skill-draft --fr
 
 ## Technical details
 
-**The page.** The code lives in the `hai-research` sidecar: `search.py` and `fetch.py` (the web), `synth.py` (the report), `wiki.py` (the page format and its rules), `plugin.py` (how the avatar starts a run) and `prospect.py` (the background job). The cockpit side is `hai-surface/src/hai_surface/research.py` and `hai-surface/cockpit/research.js`. The developer's view of the same system is `hai-research/docs/ARCHITECTURE.md`.
+**The page.** The code lives in the `hai-research` sidecar: `search.py` and `fetch.py` (the web), `synth.py` (the report), `wiki.py` (the page format and its rules), `plugin.py` (how the avatar starts a run) and `prospect.py` (the background job). The cockpit side is `hai-surface/src/surface/research.py` and `hai-surface/cockpit/research.js`. The developer's view of the same system is `hai-research/docs/ARCHITECTURE.md`.
 
 **Three ways to start a run.** Each page records who asked for it in its `asked_by` field.
 
