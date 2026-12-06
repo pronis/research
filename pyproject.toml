@@ -2,7 +2,7 @@
 name = "research"
 version = "0.1.0"
 license = "Apache-2.0"
-description = "HAI OS research stack: local search + read, LLM-Wiki research operator, A2UI presentation sink, learn-first skill staging, the capability verdict (Fabric Spec 5, Stages 1-4)"
+description = "Pronis research stack: local search + read, LLM-Wiki research operator, A2UI presentation sink, learn-first skill staging, the capability verdict (Fabric Spec 5, Stages 1-4)"
 # Upper bound comes from OpenJarvis, which caps at <3.14.
 requires-python = ">=3.11,<3.14"
 dependencies = [
