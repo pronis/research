@@ -18,7 +18,7 @@ A local model that summarises the web will happily invent a source, and the more
 - **Ask the avatar.** In conversation (the Talk panel or the orb, by voice or text), the avatar can call its `research` tool when a question needs the web. Ask it for deep or thorough research and it asks for the deep run itself. The run happens in the background and the page arrives in the Research panel like any other.
 - **Someone else's `@jarvis`, or a room bot.** When a trusted person's `@jarvis` or a room bot's answer calls `research`, the run reads the web only, never your code, docs or notes, saves no page and calls no cloud model, and the answer waits for its findings and uses them (the Messages addon's page "@jarvis in your chats"). It runs on your local models through the same CLI as the guest door's lent research, one such run at a time; a second is refused and the answer goes on without it. It does not show in this panel.
 - **Talk's research switch.** Press **research** above the Talk box and Send runs the question as the Research panel's button would, with no model turn first ([Talk](../../../docs/talk.md)).
-- **A terminal.** From the `hai-os` directory: `hai-research/.venv/bin/hai-research ask "your question" --max-sources 5`. It prints one JSON object when it is done, including each source's link, authority and the reason it was ranked there. Add `--where code,docs` to look somewhere other than the web. `--selection fixed` reads every place to the full count. The default, `evidence`, drops places the question does not match (only when you gave no `--where`) and stops a place after two sources with nothing new. The JSON says which ran and what it skipped and why.
+- **A terminal.** From the `pronis` directory: `research/.venv/bin/hai-research ask "your question" --max-sources 5`. It prints one JSON object when it is done, including each source's link, authority and the reason it was ranked there. Add `--where code,docs` to look somewhere other than the web. `--selection fixed` reads every place to the full count. The default, `evidence`, drops places the question does not match (only when you gave no `--where`) and stops a place after two sources with nothing new. The JSON says which ran and what it skipped and why.
 
 **Deep research** is the same run, read wider. The model first splits the question into up to four angles, and the web is read once for each angle, so the page rests on more sources and the run takes several times longer (each angle reads the usual number of pages). Only the web is split: code, docs and the vault are read once as usual, and a deep run that reads no web is an ordinary run. It is the same option your guests' and staff's app calls Deep Research. From a terminal it is `--depth extended`.
 
@@ -114,7 +114,7 @@ A skill can also be drafted from a research page: `hai-research skill-draft --fr
 | Which model the calls name | the header's pick of a box's or friend's model, set as `HAI_RESEARCH_MODEL` | this computer's own model (`local`) |
 | Longest wait for one model call | `HAI_RESEARCH_MODEL_TIMEOUT_S` (also sets the run's overall bound) | 240 seconds |
 | Longest question | fixed | 500 characters |
-| Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `hai-research/.venv/bin/hai-research` |
+| Where the cockpit finds the CLI | `HAI_RESEARCH_CLI` environment variable | `research/.venv/bin/hai-research` |
 
 ## Not covered yet
 

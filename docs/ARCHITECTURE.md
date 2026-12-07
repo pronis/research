@@ -8,7 +8,7 @@ It owns **the capability verdict** — `can` / `learn-first` / `escalate` — fo
 
 Callers do their own work: a wiki page is a _proposal_ in a review directory until the owner promotes it, and a drafted skill is staged behind an approval, present but inert.
 
-The lane runs on **divide and conquer**: plain code searches, reads, chunks and keeps the books, and the local model sees one piece per call (`synth.py` folds one source at a time into the page so far). A deeper run is longer, never a larger call. A run can look in several places (the web, our code, our documents, the owner's vault); each place gets its own pass with its own report so far, and a final presenter call, which code never skips, writes the page's digest and orders the verified claims. hai-os's prospecting jobs reuse the pattern, and this lane's `ddgs` and `trafilatura` through a subprocess (`hai-os/docs/research.md`).
+The lane runs on **divide and conquer**: plain code searches, reads, chunks and keeps the books, and the local model sees one piece per call (`synth.py` folds one source at a time into the page so far). A deeper run is longer, never a larger call. A run can look in several places (the web, our code, our documents, the owner's vault); each place gets its own pass with its own report so far, and a final presenter call, which code never skips, writes the page's digest and orders the verified claims. pronis's prospecting jobs reuse the pattern, and this lane's `ddgs` and `trafilatura` through a subprocess (`docs/pages/research.md`).
 
 ## Contract
 
@@ -18,7 +18,7 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 
 ## How it enters OpenJarvis
 
-`hai-research verdict --json` answers the capability verdict to hai-os's dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh agent through `run_tier`; this repo launches no agent.
+`hai-research verdict --json` answers the capability verdict to pronis's dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh agent through `run_tier`; this repo launches no agent.
 
 `[plugins] modules = ["hai_research.plugin"]` → `ToolRegistry` key `research`, so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 
@@ -31,7 +31,7 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 | local places | in | `local.py`: `code` (codegraph over indexed repos, `rg` over the rest), `docs` (the memoryfield's pages and the repos' Markdown), `vault` (`rg` over the owner's vault, `HAI_RESEARCH_VAULT`, never `Data Mining/`, `~/whatsapp` or a symlink out of it). Plain code, stamped `LOCAL`. The critic never sees a local place, so no local text reaches the cloud lane. |
 | model | out | `:18701` only. Never a model endpoint directly, so the egress fence and the ledger see every call. |
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |
-| verdict | in | `hai-research verdict`: the dispatcher in hai-os asks it, the audit row lands in `var/review/verdicts.jsonl`. |
+| verdict | in | `hai-research verdict`: the dispatcher in pronis asks it, the audit row lands in `var/review/verdicts.jsonl`. |
 | skill staging | out | `vetter.py`'s two gates before staging; a staged skill is inert until approved. |
 | engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then hai-surface's `research.run` on `:18700`, carrying the model's own choice of `sources` (1-12, default 3) and `where` (`web`, `code`, `docs`; default all three; the verdict runs only when `web` is in it) and an optional `selection` (`fixed` or `evidence`, see the README), which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
 | private research | in | `plugin.py`'s `research_private` tool searches the vault alone. It is `requires_confirmation`, and EvolveJarvis's `approval_policy.ALWAYS_ASK` makes every call park for the owner. It connects with the engine's `gateway` token: hai-surface refuses a vault run from any principal but `cockpit` and `gateway`, and sends its page to the cockpit only. |
@@ -63,7 +63,7 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 
 ## What breaks it
 
-- A second escalation decision appearing in another lane. The verdict is one contract; a fork of it is a rule violation (`hai-os/RULES.md`).
+- A second escalation decision appearing in another lane. The verdict is one contract; a fork of it is a rule violation (`pronis/RULES.md`).
 - A model reached directly instead of through `:18701` — the ledger and the egress fence both stop seeing the call.
 - SearXNG down or answering empty: search quietly falls back to ddgs, so a run still works but on one backend again. ddgs changing shape breaks that fallback.
 - The `EXTERNAL` taint being dropped anywhere between `fetch.py` and a prompt.
