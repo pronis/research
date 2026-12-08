@@ -1,0 +1,26 @@
+id = "research"
+core_api = 1
+name = "Research"
+description = "Cited web research and private vault search for the agent: the research, research_private, vault_find and vault_read tools, plus the LLM-Wiki behind them."
+slots = ["knowhow"]
+tier = "supported"
+image = "docs/marketplace-card.png"
+docs = "docs/research.md"
+provides = ["research"]
+
+[engine]
+plugins = ["hai_research.plugin"]
+pythonpath = ["src"]
+tools = ["research", "research_private", "vault_find", "vault_read"]
+
+[install]
+script = "scripts/addon-install.sh"
+
+# The cockpit library's page for this addon: listed only while it is enabled (hai-os docs/addons.md, `[[pages]]`).
+[[pages]]
+id = "research"
+title = "Research"
+blurb = "Questions into cited pages from the web, our code, our docs or your notes"
+file = "docs/pages/research.md"
+hub = "talk-and-models"
+panels = ["research"]
