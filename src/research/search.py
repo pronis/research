@@ -12,7 +12,6 @@ the live web.
 from __future__ import annotations
 
 import json
-import os
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -23,6 +22,7 @@ from ddgs import DDGS
 
 from .fence import redact_outbound
 from .polite import RateLimiter
+from .pronis_env import env
 from .taint import TAINT
 
 DEFAULT_MAX_RESULTS = 10
@@ -86,7 +86,7 @@ def web_search(
     limiter = limiter if limiter is not None else _default_limiter
     raw: list[dict[str, Any]] = []
     if search_fn is None:
-        base_url = searxng_url or os.environ.get(SEARXNG_URL_ENV)
+        base_url = searxng_url or env(SEARXNG_URL_ENV)
         if base_url:
             limiter.wait("searxng")
             try:

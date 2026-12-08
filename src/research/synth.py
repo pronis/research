@@ -54,7 +54,6 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import os
 import re
 import sys
 import urllib.error
@@ -71,6 +70,7 @@ from typing import Any
 from .fetch import FetchedPage, FetchError, fetch_page
 from .local import LOCAL_PLACES, LocalError, best_local_score, excerpt, read_local
 from .polite import RateLimiter
+from .pronis_env import env
 from .search import DEFAULT_MAX_RESULTS, SearchResult, web_search
 from .wiki import Claim, Page, Wiki, grade, today
 
@@ -257,7 +257,7 @@ def spread_sites(
 def resolve_per_site() -> int:
     """``HAI_RESEARCH_PER_SITE`` (default 2); 0 turns the spread off; not a number keeps 2."""
     try:
-        return max(0, int(os.environ.get(PER_SITE_ENV, DEFAULT_PER_SITE)))
+        return max(0, int(env(PER_SITE_ENV, DEFAULT_PER_SITE)))
     except ValueError:
         return DEFAULT_PER_SITE
 
@@ -379,7 +379,7 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 def _extra_headers() -> dict[str, str]:
     """``HAI_RESEARCH_HEADERS``; a bad value is named, never echoed (it holds a login)."""
-    raw = os.environ.get(HEADERS_ENV)
+    raw = env(HEADERS_ENV)
     if raw is None or not raw.strip():
         return {}
     try:
@@ -397,7 +397,7 @@ def _extra_headers() -> dict[str, str]:
 
 def progress(text: str) -> None:
     """One step of the run, on stderr at once, when ``PROGRESS_ENV`` asks for it."""
-    if os.environ.get(PROGRESS_ENV):
+    if env(PROGRESS_ENV):
         print(PROGRESS_PREFIX + " ".join(text.split()), file=sys.stderr, flush=True)
 
 
@@ -416,8 +416,8 @@ def proxy_chat(
     ``escalate`` is a hai-context purpose (``reason``, ``cheap``): the proxy routes
     the call to that pinned cloud model instead of the local one, under its caps.
     """
-    base_url = base_url or os.environ.get(PROXY_ENV) or DEFAULT_PROXY
-    model = model or os.environ.get(MODEL_ENV, "").strip() or DEFAULT_MODEL
+    base_url = base_url or env(PROXY_ENV) or DEFAULT_PROXY
+    model = model or env(MODEL_ENV, "").strip() or DEFAULT_MODEL
     if timeout is None:
         timeout = _setting(TIMEOUT_ENV, DEFAULT_TIMEOUT)
         if timeout <= 0:
@@ -962,7 +962,7 @@ _OUTSIDE_PHRASES = ("en ligne", "aujourd'hui", "aujourd’hui")
 
 def _setting(name: str, default: float) -> float:
     """A float setting read when called; text that is not a number is an error."""
-    raw = os.environ.get(name)
+    raw = env(name)
     if raw is None or not raw.strip():
         return default
     try:
@@ -1049,7 +1049,7 @@ def resolve_selection(selection: str | Selection | None = None) -> Selection:
     """A selection by name (the setting, when none is given) or as is."""
     if isinstance(selection, Selection):
         return selection
-    name = selection or os.environ.get(SELECTION_ENV) or DEFAULT_SELECTION
+    name = selection or env(SELECTION_ENV) or DEFAULT_SELECTION
     if name not in SELECTIONS:
         raise SynthError(f"selection must be one of {', '.join(SELECTIONS)}, got {name!r}")
     return SELECTIONS[name]
@@ -1057,7 +1057,7 @@ def resolve_selection(selection: str | Selection | None = None) -> Selection:
 
 def resolve_depth(depth: str | None = None) -> str:
     """``normal`` or ``extended``; None reads ``HAI_RESEARCH_DEPTH`` (default normal)."""
-    chosen = depth or os.environ.get(DEPTH_ENV) or DEFAULT_DEPTH
+    chosen = depth or env(DEPTH_ENV) or DEFAULT_DEPTH
     if chosen not in DEPTHS:
         raise SynthError(f"depth must be one of {', '.join(DEPTHS)}, got {chosen!r}")
     return chosen
@@ -1065,7 +1065,7 @@ def resolve_depth(depth: str | None = None) -> str:
 
 def resolve_escalate() -> str | None:
     """``HAI_RESEARCH_ESCALATE``: None when off, else a purpose in ``ESCALATABLE``."""
-    value = os.environ.get(ESCALATE_ENV, "").strip()
+    value = env(ESCALATE_ENV, "").strip()
     if not value:
         return None
     if value not in ESCALATABLE:

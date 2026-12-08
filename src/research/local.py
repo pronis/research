@@ -12,7 +12,6 @@ opened, and nothing here logs a path or a line from it.
 from __future__ import annotations
 
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -22,6 +21,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from .fetch import FetchedPage
+from .pronis_env import env
 from .taint import LOCAL
 
 LOCAL_PLACES = ("code", "docs", "vault")
@@ -66,7 +66,7 @@ class LocalError(Exception):
 
 
 def _hai_root() -> Path:
-    return Path(os.environ.get("HAI_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3])
+    return Path(env("HAI_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3])
 
 
 def _configured_vault() -> str:
@@ -76,7 +76,7 @@ def _configured_vault() -> str:
     """
     import tomllib
     path = Path(
-        os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml"
+        env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml"
     ).expanduser()
     try:
         return str(tomllib.loads(path.read_text(encoding="utf-8")).get("private") or "")
@@ -85,7 +85,7 @@ def _configured_vault() -> str:
 
 
 def _vault_root() -> Path:
-    configured = os.environ.get("HAI_RESEARCH_VAULT") or _configured_vault()
+    configured = env("HAI_RESEARCH_VAULT") or _configured_vault()
     return Path(configured or "~/Documents/vault").expanduser()
 
 
@@ -94,7 +94,7 @@ PRIVATE = "private"
 
 
 def _vaults_file() -> Path:
-    return Path(os.environ.get("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+    return Path(env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
 
 
 def vaults() -> dict[str, Path]:
