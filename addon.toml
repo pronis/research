@@ -9,7 +9,7 @@ docs = "docs/research.md"
 provides = ["research"]
 
 [engine]
-plugins = ["hai_research.plugin"]
+plugins = ["research.plugin"]
 pythonpath = ["src"]
 tools = ["research", "research_private", "vault_find", "vault_read"]
 

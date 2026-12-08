@@ -6,7 +6,7 @@ vault (`vault.py`). Add it to the
 engine's config as::
 
     [plugins]
-    modules = ["hai_research.plugin"]
+    modules = ["research.plugin"]
 
 The tool answers in one round trip and never blocks the turn. It asks
 hai-surface's gateway on :18700 to run `hai-research ask`; that gateway already
