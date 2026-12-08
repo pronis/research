@@ -45,6 +45,7 @@ from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 from . import local, vault
 from .name import NAME
+from .pronis_env import env
 from .skills import Library, LibraryError, tokens
 from .verdict import Decision, Task, Verdict, audit_line, decide
 from .wiki import Wiki
@@ -112,7 +113,10 @@ LENT_TIMEOUT_S = {"normal": 600.0, "extended": 1800.0}
 LENT_SOURCES = DEFAULT_SOURCES
 LENT_MAX_CLAIMS = 20
 #: Cleared for a lent run: no step escalates to a cloud model whatever the owner's lane uses.
-LENT_DROPPED_ENV = ("HAI_RESEARCH_ESCALATE",)
+#: `PRONIS_RESEARCH_MODEL` too: the new name is read first, so it would outvote the lent model.
+LENT_DROPPED_ENV = (
+    "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE", "PRONIS_RESEARCH_MODEL",
+)
 #: hai-context's "a local model on one of the owner's own boxes", the model the asker's own
 #: answer runs on (hai-texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
 LENT_MODEL = "any-local"
@@ -123,7 +127,7 @@ _lent_lock = threading.Lock()
 
 
 def lent_argv(question: str, depth: str) -> list[str]:
-    base = shlex.split(os.environ.get(LENT_CLI_ENV) or str(DEFAULT_LENT_CLI))
+    base = shlex.split(env(LENT_CLI_ENV) or str(DEFAULT_LENT_CLI))
     # `--` so a question that starts with a dash is still the question.
     return [*base, "ask", "--no-save", "--no-critic", "--where", "web", "--depth", depth,
             "--max-sources", str(LENT_SOURCES), "--", question]
@@ -439,7 +443,7 @@ class ResearchTool(BaseTool):
             sources = 0
         if isinstance(raw_sources, bool) or not 1 <= sources <= MAX_SOURCES:
             return self._fail(f"sources must be a whole number from 1 to {MAX_SOURCES}")
-        selection = params.get("selection") or os.environ.get(SELECTION_ENV) or DEFAULT_SELECTION
+        selection = params.get("selection") or env(SELECTION_ENV) or DEFAULT_SELECTION
         if selection not in SELECTIONS:
             return self._fail(f"selection must be one of {', '.join(SELECTIONS)}")
         depth = params.get("depth")

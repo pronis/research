@@ -3,10 +3,11 @@
 The root is found as `local._hai_root` finds it: `HAI_RESEARCH_HAI_ROOT`, else three levels up.
 """
 
-import os
 from pathlib import Path
 
-_ROOT = os.environ.get("HAI_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3]
+from .pronis_env import env
+
+_ROOT = env("HAI_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3]
 _FILE = Path(_ROOT) / "NAME"
 
 NAME = _FILE.read_text(encoding="utf-8").strip()

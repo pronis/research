@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from .panel import panel
+from .pronis_env import env
 from .review import ReviewDir
 from .search import web_search
 from .synth import (
@@ -155,7 +156,7 @@ def cmd_ask(
         "at": started.isoformat(),
         "status": "running",
         "question": question.strip()[:120] if wiki is not None else None,
-        "parent": os.environ.get("HAI_RUN_PARENT"),
+        "parent": env("HAI_RUN_PARENT"),
         "pid": os.getpid(),
         "argv": argv,
     }
