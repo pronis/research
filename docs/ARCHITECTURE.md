@@ -20,7 +20,7 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 
 `hai-research verdict --json` answers the capability verdict to pronis's dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh agent through `run_tier`; this repo launches no agent.
 
-`[plugins] modules = ["hai_research.plugin"]` → `ToolRegistry` key `research`, so any turn (avatar, cockpit, voice) can start a run by calling a tool.
+`[plugins] modules = ["research.plugin"]` → `ToolRegistry` key `research`, so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 
 ## Seams
 
