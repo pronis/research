@@ -470,3 +470,18 @@ def test_a_lent_run_stays_on_the_owners_local_models(monkeypatch):
 def test_the_owners_research_and_research_private_never_lend(someone_else, tmp_path):
     assert PrivateResearchTool().spec.name == "research_private"
     assert PrivateResearchTool().is_local is True
+
+
+def test_both_specs_tell_the_model_to_search_by_role_not_name(tool, someone_else):
+    # The owner, 2026-12-09: research names no private person; roles and such instead.
+    from openjarvis.security import talk_scope
+
+    from research.plugin import QUERY_PRIVACY
+
+    if not QUERY_PRIVACY:
+        pytest.skip("this venv's engine predates QUERY_PRIVACY (EvolveJarvis 2026-12-09)")
+    lent = tool(Spy()).spec.description
+    token = talk_scope.ASKER.set("")
+    own = tool(Spy()).spec.description
+    talk_scope.ASKER.reset(token)
+    assert QUERY_PRIVACY in lent and QUERY_PRIVACY in own

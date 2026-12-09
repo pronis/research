@@ -39,7 +39,7 @@ from typing import Any
 
 from openjarvis.core.registry import ToolRegistry
 from openjarvis.core.types import ToolResult
-from openjarvis.security import talk_scope
+from openjarvis.security import taint, talk_scope
 from openjarvis.security.taint import TaintLabel
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
@@ -49,6 +49,10 @@ from .pronis_env import env
 from .skills import Library, LibraryError, tokens
 from .verdict import Decision, Task, Verdict, audit_line, decide
 from .wiki import Wiki
+
+#: The engine's "search by role, not name" sentence; empty on an engine from before
+#: it (2026-12-09), so the tool still loads while the two repos update a pass apart.
+QUERY_PRIVACY = getattr(taint, "QUERY_PRIVACY", "")
 
 logger = logging.getLogger(__name__)
 
@@ -345,7 +349,7 @@ class ResearchTool(BaseTool):
                     " reads several pages and keeps only what a page actually says. Use it when"
                     " a quick web_search is not enough to answer well. Takes one to several"
                     " minutes. depth 'extended' splits the question into angles and reads more"
-                    " pages; use it only for broad questions."
+                    " pages; use it only for broad questions. " + QUERY_PRIVACY
                 ),
                 parameters={
                     "type": "object",
@@ -367,7 +371,7 @@ class ResearchTool(BaseTool):
                 " place in `where`, one at a time, then presents the findings together."
                 " Returns immediately: the run takes minutes and its page appears"
                 " on the open surfaces when it is done. For the owner's private notes"
-                " use research_private instead."
+                " use research_private instead. " + QUERY_PRIVACY
             ),
             parameters={
                 "type": "object",
