@@ -16,7 +16,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-_GIT_AUTHOR = "Pronis review <review@localhost>"
+_GIT_AUTHOR = "pronis review <review@localhost>"
 
 
 class ReviewError(Exception):
