@@ -412,7 +412,7 @@ def test_asked_by_takes_only_owner():
 
 
 def test_each_run_is_its_own_task_for_the_cloud_caps(tmp_path, monkeypatch):
-    """Every run sent `x-hai-task: research`, so hai-context's per-task cap summed every
+    """Every run sent `x-pronis-task: research`, so hai-context's per-task cap summed every
     research call ever made and refused the model estimate's at $0.41 of $0.50 (2026-11-23)."""
     import research.cli as cli
     from research import synth

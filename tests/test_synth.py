@@ -153,7 +153,7 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
         "PRONIS_RESEARCH_HEADERS",
         json.dumps({
             "X-Guest-Login": "g-1", "authorization": "Bearer stolen",
-            "content-type": "text/plain", "X-HAI-Audience": "owner",
+            "content-type": "text/plain", "X-Pronis-Audience": "owner", "X-HAI-Audience": "owner",
         }),
     )
     with make_server(ProxyHandler) as base_url:
@@ -162,7 +162,8 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
     assert sent["x-guest-login"] == "g-1"
     assert sent["authorization"] == "Bearer local-secret"
     assert sent["content-type"] == "application/json"
-    assert sent["x-hai-audience"] == "trusted"
+    assert sent["x-pronis-audience"] == "trusted"
+    assert "x-hai-audience" not in sent
 
 
 @pytest.mark.parametrize(
@@ -376,7 +377,7 @@ def test_a_box_with_no_token_store_still_reads_the_shared_file(tmp_path):
 def test_proxy_chat_asks_the_proxy_to_escalate_only_when_told_to(make_server):
     with make_server(ProxyHandler) as base_url:
         proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
-        assert "x-hai-escalate" not in {k.lower() for k in ProxyHandler.last_headers}
+        assert "x-pronis-escalate" not in {k.lower() for k in ProxyHandler.last_headers}
         proxy_chat(
             [{"role": "user", "content": "x"}],
             base_url=base_url,
@@ -385,15 +386,15 @@ def test_proxy_chat_asks_the_proxy_to_escalate_only_when_told_to(make_server):
             escalate_reason="research critic",
         )
         headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
-    assert headers["x-hai-escalate"] == "reason"
-    assert headers["x-hai-escalate-reason"] == "research critic"
+    assert headers["x-pronis-escalate"] == "reason"
+    assert headers["x-pronis-escalate-reason"] == "research critic"
 
 
 def test_proxy_chat_names_its_lane_as_the_task(make_server):
     with make_server(ProxyHandler) as base_url:
         proxy_chat([{"role": "user", "content": "x"}], base_url=base_url, token="local-secret")
         headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
-    assert headers["x-hai-task"] == "research"
+    assert headers["x-pronis-task"] == "research"
     run = RUN_TASK.set("research-abc")
     try:
         with make_server(ProxyHandler) as base_url:
@@ -401,7 +402,7 @@ def test_proxy_chat_names_its_lane_as_the_task(make_server):
             headers = {k.lower(): v for k, v in ProxyHandler.last_headers.items()}
     finally:
         RUN_TASK.reset(run)
-    assert headers["x-hai-task"] == "research-abc"
+    assert headers["x-pronis-task"] == "research-abc"
 
 
 def test_the_model_call_timeout_is_a_setting_read_at_call_time(monkeypatch):

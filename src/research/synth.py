@@ -358,15 +358,15 @@ def read_token(token_file: str | Path | None = None) -> str:
 
 #: hai-context's own header and audience name (`identity.py`), restated rather
 #: than imported: sidecars integrate over the wire, not over cross-repo imports.
-AUDIENCE_HEADER = "x-hai-audience"
-KIND_HEADER = "x-hai-kind"
+AUDIENCE_HEADER = "x-pronis-audience"
+KIND_HEADER = "x-pronis-kind"
 #: The synthesiser reads web pages, so it gets the trusted reader's sections,
 #: never the owner-only ones (D.84).
 SYNTH_AUDIENCE = "trusted"
 SYNTH_KIND = "research"
-ESCALATE_HEADER = "x-hai-escalate"
+ESCALATE_HEADER = "x-pronis-escalate"
 #: hai-context records it on the exchange, so the bar's GPU label names this lane.
-TASK_HEADER = "x-hai-task"
+TASK_HEADER = "x-pronis-task"
 #: The task this run's calls are charged to: hai-context caps cloud spend per task, so
 #: `cmd_ask` names each run apart; a call outside a run is the lane's own.
 RUN_TASK: ContextVar[str] = ContextVar("RUN_TASK", default=SYNTH_KIND)
@@ -445,7 +445,9 @@ def proxy_chat(
     }
     # Under the lane's own headers: the environment adds a login, it cannot swap
     # the token, the audience or the escalation. Case-folded, as HTTP names are.
-    taken = {name.lower() for name in fixed}
+    # Both spellings, so an old-named `x-hai-audience` cannot ride beside the lane's own.
+    old = lambda n: n.lower().replace("x-pronis-", "x-hai-")  # noqa: E731
+    taken = {n for name in fixed for n in (name.lower(), old(name))}
     extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}
