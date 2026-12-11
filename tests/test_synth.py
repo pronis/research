@@ -153,7 +153,7 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
         "PRONIS_RESEARCH_HEADERS",
         json.dumps({
             "X-Guest-Login": "g-1", "authorization": "Bearer stolen",
-            "content-type": "text/plain", "X-Pronis-Audience": "owner", "X-HAI-Audience": "owner",
+            "content-type": "text/plain", "X-PRONIS-AUDIENCE": "owner", "X-HAI-Audience": "owner",
         }),
     )
     with make_server(ProxyHandler) as base_url:
