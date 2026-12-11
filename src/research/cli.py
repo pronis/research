@@ -49,7 +49,7 @@ from .synth import (
 )
 from .wiki import PARAPHRASED, QUOTED, Wiki, parse, render
 
-# `hai-research/src/research/cli.py` -> `hai-research`. Resolved from this
+# `research/src/research/cli.py` -> `hai-research`. Resolved from this
 # file rather than `Path.cwd()` because the gateway that spawns this CLI runs
 # from its own repo, not this one — a cwd-relative default would point at
 # whatever directory the gateway happened to start in.
@@ -70,7 +70,7 @@ DRAFT_ESCALATE = "reason"
 
 #: One line per `ask` for the cockpit's run ledger (hai-surface `runs.py` names
 #: this path): `running` when it starts, then `done` or `failed` under the same
-#: id, and `parent` when a background job launched it (`HAI_RUN_PARENT`). The
+#: id, and `parent` when a background job launched it (`PRONIS_RUN_PARENT`). The
 #: `running` line carries `pid` and `argv` (what `/proc` will show), so a run
 #: killed before it closes reads as lost, not running forever.
 RUNS = Path.home() / ".local" / "state" / "hai" / "research" / "runs.jsonl"
@@ -156,7 +156,7 @@ def cmd_ask(
         "at": started.isoformat(),
         "status": "running",
         "question": question.strip()[:120] if wiki is not None else None,
-        "parent": env("HAI_RUN_PARENT"),
+        "parent": env("PRONIS_RUN_PARENT"),
         "pid": os.getpid(),
         "argv": argv,
     }
@@ -298,7 +298,8 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=list(DEPTHS),
         default=None,
         help="normal: one pass per place. extended: split the question into angles and read"
-        " the web once per angle, for broad questions (default: HAI_RESEARCH_DEPTH, else normal)",
+        " the web once per angle, for broad questions"
+        " (default: PRONIS_RESEARCH_DEPTH, else normal)",
     )
     ask.add_argument(
         "--asked-by",
@@ -319,12 +320,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="fixed: every place, every source up to --max-sources. evidence: skip places the"
         " question misses and stop a place after two sources with nothing new"
-        " (default: HAI_RESEARCH_SELECTION, else evidence)",
+        " (default: PRONIS_RESEARCH_SELECTION, else evidence)",
     )
 
     search = sub.add_parser(
         "search",
-        help="web search only, no model: SearXNG when HAI_RESEARCH_SEARXNG_URL is set, ddgs"
+        help="web search only, no model: SearXNG when PRONIS_RESEARCH_SEARXNG_URL is set, ddgs"
         " otherwise or when it fails (the guest door's fallback)",
     )
     search.add_argument("query")

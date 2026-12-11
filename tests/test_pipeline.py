@@ -317,7 +317,7 @@ class SlowSecondDigest(BaseHTTPRequestHandler):
 def test_a_digest_that_outlasts_the_call_costs_its_source_not_the_run(
     make_server, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "0.4")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", "0.4")
     SlowSecondDigest.steps = 0
     with make_server(SlowSecondDigest) as model, make_server(WebHandler) as base_url:
         chat = partial(proxy_chat, base_url=model, token="t")

@@ -1,4 +1,4 @@
-"""HAI_RESEARCH_ESCALATE: an opt-in cloud model for a whole web-only run.
+"""PRONIS_RESEARCH_ESCALATE: an opt-in cloud model for a whole web-only run.
 
 The proxy seam (`synth.proxy_chat`) is replaced by a recorder; no model, proxy or live web.
 """

@@ -9,7 +9,7 @@ untrusted web pages by the time it calls, and the proxy lets this token escalate
 to the cloud only for `reason` and `cheap` (hai-context `cloud.PRINCIPAL_PURPOSES`,
 D.83), where the gateway may use every purpose. Here the critic escalates, and it sees
 web search results alone: no local place's text, the vault's included, is ever put in
-an escalated call. The one other case is opt-in: with `HAI_RESEARCH_ESCALATE` set to a
+an escalated call. The one other case is opt-in: with `PRONIS_RESEARCH_ESCALATE` set to a
 purpose, every call of a run (each source's synthesis, the presenter, the angle split)
 goes to the cloud model of that purpose, and `research` refuses such a run before any
 call unless its only place is `web`. The owner allowed it (2026-11-23) so the model
@@ -79,23 +79,23 @@ DEFAULT_PROXY = "http://127.0.0.1:18701"
 # and then talks to the proxy, so it must not hold the gateway's secret: only
 # `gateway` may drive hai-context's cloud escalation lane, and an injected page
 # reaching that budget through this lane is exactly what the split prevents.
-DEFAULT_TOKEN_DIR = "~/.config/hai/tokens"
+DEFAULT_TOKEN_DIR = "~/.config/pronis/tokens"
 RESEARCH = "research"
 # The pre-migration shared file, read only when no per-principal store exists.
 # On such a box every caller already holds this secret, so nothing is widened.
-DEFAULT_TOKEN_FILE = "~/.config/hai/token"
+DEFAULT_TOKEN_FILE = "~/.config/pronis/token"
 DEFAULT_MODEL = "local"
 #: The model the box's owner picked (hai-surface sets it from the header pick, read when
 #: called): a friend's or a model box's name, else this box's own card answers.
-MODEL_ENV = "HAI_RESEARCH_MODEL"
+MODEL_ENV = "PRONIS_RESEARCH_MODEL"
 #: Set (hai-surface does) to print each step on stderr as it happens, so a run's window can
 #: show it live; unset, stderr carries only errors, as other callers read it.
-PROGRESS_ENV = "HAI_RESEARCH_PROGRESS"
+PROGRESS_ENV = "PRONIS_RESEARCH_PROGRESS"
 PROGRESS_PREFIX = "progress: "
 # Per model call. The local model writes about 6 tokens/s on a Vulkan build:
 # a 735-token digest is ~125 s, plus a ~60 s read of the prompt; 240 s leaves margin.
 DEFAULT_TIMEOUT = 240.0
-TIMEOUT_ENV = "HAI_RESEARCH_MODEL_TIMEOUT_S"
+TIMEOUT_ENV = "PRONIS_RESEARCH_MODEL_TIMEOUT_S"
 DEFAULT_MAX_SOURCES = 3
 # Every source costs one model call (tens of seconds on this box's Vulkan
 # build), so this cap bounds a run's wall clock; the window is bounded anyway.
@@ -139,7 +139,7 @@ CRITIC_PROMPT = (
 )
 CRITIC_ESCALATE = "reason"
 #: Opt-in cloud escalation of a whole web-only run, read when called; unset or empty is off.
-ESCALATE_ENV = "HAI_RESEARCH_ESCALATE"
+ESCALATE_ENV = "PRONIS_RESEARCH_ESCALATE"
 #: The purposes hai-context lets this lane's token escalate for (`cloud.PRINCIPAL_PURPOSES`).
 ESCALATABLE = ("reason", "cheap")
 CRITIC_REASON = "research critic"
@@ -201,7 +201,7 @@ PRESENT_ANGLES = (
 
 NORMAL, EXTENDED = "normal", "extended"
 DEPTHS = (NORMAL, EXTENDED)
-DEPTH_ENV = "HAI_RESEARCH_DEPTH"
+DEPTH_ENV = "PRONIS_RESEARCH_DEPTH"
 DEFAULT_DEPTH = NORMAL
 MAX_ANGLES = 4
 # An angle is a search query; a paragraph from the model is not one.
@@ -220,7 +220,7 @@ ANGLES_PROMPT = (
 
 
 #: Pages read from one site before its other results wait behind every other site's.
-PER_SITE_ENV = "HAI_RESEARCH_PER_SITE"
+PER_SITE_ENV = "PRONIS_RESEARCH_PER_SITE"
 DEFAULT_PER_SITE = 2
 
 
@@ -255,7 +255,7 @@ def spread_sites(
 
 
 def resolve_per_site() -> int:
-    """``HAI_RESEARCH_PER_SITE`` (default 2); 0 turns the spread off; not a number keeps 2."""
+    """``PRONIS_RESEARCH_PER_SITE`` (default 2); 0 turns the spread off; not a number keeps 2."""
     try:
         return max(0, int(env(PER_SITE_ENV, DEFAULT_PER_SITE)))
     except ValueError:
@@ -372,13 +372,13 @@ TASK_HEADER = "x-hai-task"
 RUN_TASK: ContextVar[str] = ContextVar("RUN_TASK", default=SYNTH_KIND)
 #: Where the proxy is, and extra request headers as a JSON object, both read when
 #: called: a run lent to a guest points at the guest door with the guest's login.
-PROXY_ENV = "HAI_RESEARCH_PROXY"
-HEADERS_ENV = "HAI_RESEARCH_HEADERS"
+PROXY_ENV = "PRONIS_RESEARCH_PROXY"
+HEADERS_ENV = "PRONIS_RESEARCH_HEADERS"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _extra_headers() -> dict[str, str]:
-    """``HAI_RESEARCH_HEADERS``; a bad value is named, never echoed (it holds a login)."""
+    """``PRONIS_RESEARCH_HEADERS``; a bad value is named, never echoed (it holds a login)."""
     raw = env(HEADERS_ENV)
     if raw is None or not raw.strip():
         return {}
@@ -940,10 +940,10 @@ PlacesFn = Callable[
 ]
 StopFn = Callable[["PlaceReport", int], bool]
 
-SELECTION_ENV = "HAI_RESEARCH_SELECTION"
-LOCAL_FLOOR_ENV = "HAI_RESEARCH_LOCAL_FLOOR"
-LOCAL_STRONG_ENV = "HAI_RESEARCH_LOCAL_STRONG"
-QUIET_STEPS_ENV = "HAI_RESEARCH_QUIET_STEPS"
+SELECTION_ENV = "PRONIS_RESEARCH_SELECTION"
+LOCAL_FLOOR_ENV = "PRONIS_RESEARCH_LOCAL_FLOOR"
+LOCAL_STRONG_ENV = "PRONIS_RESEARCH_LOCAL_STRONG"
+QUIET_STEPS_ENV = "PRONIS_RESEARCH_QUIET_STEPS"
 DEFAULT_SELECTION = "evidence"
 #: BM25 of a local place's best source (calibrated offline, see the 9g commit): under
 #: the floor the place has nothing on the question; at the strong bar it answers it.
@@ -1056,7 +1056,7 @@ def resolve_selection(selection: str | Selection | None = None) -> Selection:
 
 
 def resolve_depth(depth: str | None = None) -> str:
-    """``normal`` or ``extended``; None reads ``HAI_RESEARCH_DEPTH`` (default normal)."""
+    """``normal`` or ``extended``; None reads ``PRONIS_RESEARCH_DEPTH`` (default normal)."""
     chosen = depth or env(DEPTH_ENV) or DEFAULT_DEPTH
     if chosen not in DEPTHS:
         raise SynthError(f"depth must be one of {', '.join(DEPTHS)}, got {chosen!r}")
@@ -1064,7 +1064,7 @@ def resolve_depth(depth: str | None = None) -> str:
 
 
 def resolve_escalate() -> str | None:
-    """``HAI_RESEARCH_ESCALATE``: None when off, else a purpose in ``ESCALATABLE``."""
+    """``PRONIS_RESEARCH_ESCALATE``: None when off, else a purpose in ``ESCALATABLE``."""
     value = env(ESCALATE_ENV, "").strip()
     if not value:
         return None
@@ -1131,7 +1131,7 @@ def research(
     is read (``fixed``: ``DEFAULT_WHERE``; ``evidence``: ``EVIDENCE_WHERE``), and a
     selection may drop places from it. A ``where`` that is given is the caller's choice.
     ``selection`` is a name in ``SELECTIONS`` or a ``Selection``; None reads
-    ``HAI_RESEARCH_SELECTION`` (default ``evidence``).
+    ``PRONIS_RESEARCH_SELECTION`` (default ``evidence``).
 
     ``max_sources`` is how many sources each place's report is built from, one
     model call each, between 1 and ``MAX_SOURCES``. With ``critic`` a reasoning
@@ -1139,7 +1139,7 @@ def research(
     (not the search engine's) orders the reading and sets each source's
     authority. The critic sees the web only: a local place never leaves the box.
 
-    ``depth`` is ``normal`` or ``extended`` (None reads ``HAI_RESEARCH_DEPTH``). Extended
+    ``depth`` is ``normal`` or ``extended`` (None reads ``PRONIS_RESEARCH_DEPTH``). Extended
     asks the model for sub-questions first and reads the web once under each, skipping a
     page an earlier angle read; local places still read the question once.
     """

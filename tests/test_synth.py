@@ -138,19 +138,19 @@ def test_proxy_chat_asks_once_more_when_the_model_stops_without_an_answer(
 def test_proxy_chat_reads_the_proxy_from_the_environment_and_an_argument_wins(
     make_server, monkeypatch
 ):
-    monkeypatch.setenv("HAI_RESEARCH_PROXY", "http://127.0.0.1:1")
+    monkeypatch.setenv("PRONIS_RESEARCH_PROXY", "http://127.0.0.1:1")
     with make_server(ProxyHandler) as base_url:
         with pytest.raises(SynthError, match="127.0.0.1:1"):
             proxy_chat([{"role": "user", "content": "hi"}], token="local-secret")
-        monkeypatch.setenv("HAI_RESEARCH_PROXY", base_url)
+        monkeypatch.setenv("PRONIS_RESEARCH_PROXY", base_url)
         proxy_chat([{"role": "user", "content": "hi"}], token="local-secret")
-        monkeypatch.setenv("HAI_RESEARCH_PROXY", "http://127.0.0.1:1")
+        monkeypatch.setenv("PRONIS_RESEARCH_PROXY", "http://127.0.0.1:1")
         proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="local-secret")
 
 
 def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_server, monkeypatch):
     monkeypatch.setenv(
-        "HAI_RESEARCH_HEADERS",
+        "PRONIS_RESEARCH_HEADERS",
         json.dumps({
             "X-Guest-Login": "g-1", "authorization": "Bearer stolen",
             "content-type": "text/plain", "X-HAI-Audience": "owner",
@@ -169,8 +169,8 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
     "bad", ["not json", "[1]", '{"a": 1}', '{"a": "b\\r\\nX: y"}', '{"a\\n": "b"}']
 )
 def test_a_malformed_headers_variable_is_named_and_never_echoed(bad, monkeypatch):
-    monkeypatch.setenv("HAI_RESEARCH_HEADERS", bad)
-    with pytest.raises(SynthError, match="HAI_RESEARCH_HEADERS") as err:
+    monkeypatch.setenv("PRONIS_RESEARCH_HEADERS", bad)
+    with pytest.raises(SynthError, match="PRONIS_RESEARCH_HEADERS") as err:
         proxy_chat([{"role": "user", "content": "hi"}], token="t")
     assert bad not in str(err.value)
 
@@ -415,15 +415,17 @@ def test_the_model_call_timeout_is_a_setting_read_at_call_time(monkeypatch):
     def chat():
         proxy_chat([{"role": "user", "content": "x"}], token="t")
 
+    monkeypatch.delenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", raising=False)
+
     monkeypatch.delenv("HAI_RESEARCH_MODEL_TIMEOUT_S", raising=False)
     with pytest.raises(SynthTimeout):
         chat()
-    monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "7")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", "7")
     with pytest.raises(SynthTimeout):
         chat()
     # 735 tokens at 6 tokens/s is ~123 s, plus a 60 s read of the prompt.
     assert seen == [240.0, 7.0] and seen[0] >= 123 + 60
-    monkeypatch.setenv("HAI_RESEARCH_MODEL_TIMEOUT_S", "0")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", "0")
     with pytest.raises(SynthError, match="above 0"):
         chat()
 
@@ -443,10 +445,12 @@ def test_the_model_is_the_owners_pick_read_at_call_time(monkeypatch):
         with pytest.raises(SynthTimeout):
             proxy_chat([{"role": "user", "content": "x"}], token="t")
 
+    monkeypatch.delenv("PRONIS_RESEARCH_MODEL", raising=False)
+
     monkeypatch.delenv("HAI_RESEARCH_MODEL", raising=False)
     chat()
-    monkeypatch.setenv("HAI_RESEARCH_MODEL", "shared/hai/Qwen3.6-35B-A3B")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "shared/hai/Qwen3.6-35B-A3B")
     chat()
-    monkeypatch.setenv("HAI_RESEARCH_MODEL", "  ")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "  ")
     chat()
     assert sent == ["local", "shared/hai/Qwen3.6-35B-A3B", "local"]

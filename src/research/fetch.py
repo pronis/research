@@ -25,7 +25,7 @@ DEFAULT_MIN_INTERVAL = 2.0
 MAX_BYTES = 2_000_000
 # Off in production; the tests turn it on because their fake server is on loopback.
 ALLOW_LOOPBACK = False
-USER_AGENT = "hai-research/0.1 (+local research stack; polite fetch)"
+USER_AGENT = "research/0.1 (+local research stack; polite fetch)"
 
 _default_limiter = RateLimiter(DEFAULT_MIN_INTERVAL)
 

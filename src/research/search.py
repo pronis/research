@@ -1,6 +1,6 @@
 """Stage 1 search: the owner's SearXNG first, ddgs as the fallback.
 
-When ``HAI_RESEARCH_SEARXNG_URL`` names a SearXNG (the one this box runs, shared
+When ``PRONIS_RESEARCH_SEARXNG_URL`` names a SearXNG (the one this box runs, shared
 with the engine's ``web_search``), the query goes there; an HTTP error, a
 timeout, an unreadable answer or no results falls back to ddgs (no API key).
 Unset, it is ddgs alone. Both upstreams forward the query to public engines, so
@@ -28,7 +28,7 @@ from .taint import TAINT
 DEFAULT_MAX_RESULTS = 10
 DEFAULT_TIMEOUT = 10
 DEFAULT_MIN_INTERVAL = 1.0
-SEARXNG_URL_ENV = "HAI_RESEARCH_SEARXNG_URL"
+SEARXNG_URL_ENV = "PRONIS_RESEARCH_SEARXNG_URL"
 
 _default_limiter = RateLimiter(DEFAULT_MIN_INTERVAL)
 

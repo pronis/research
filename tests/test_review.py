@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from research.hai_changes import format_changes, main
+from research.changes import format_changes, main
 from research.review import ReviewDir
 
 

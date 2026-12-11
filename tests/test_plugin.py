@@ -453,8 +453,8 @@ def test_someone_elses_second_research_is_refused_while_one_runs(someone_else, t
 
 
 def test_a_lent_run_stays_on_the_owners_local_models(monkeypatch):
-    monkeypatch.setenv("HAI_RESEARCH_ESCALATE", "reason")
-    monkeypatch.setenv("HAI_RESEARCH_MODEL", "cloud:x")
+    monkeypatch.setenv("PRONIS_RESEARCH_ESCALATE", "reason")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "cloud:x")
     captured = {}
 
     def fake_run(argv, **kw):
@@ -463,8 +463,8 @@ def test_a_lent_run_stays_on_the_owners_local_models(monkeypatch):
 
     monkeypatch.setattr(plugin.subprocess, "run", fake_run)
     plugin.run_lent(["x"], 1.0)
-    assert "HAI_RESEARCH_ESCALATE" not in captured
-    assert captured["HAI_RESEARCH_MODEL"] == "any-local"
+    assert "PRONIS_RESEARCH_ESCALATE" not in captured
+    assert captured["PRONIS_RESEARCH_MODEL"] == "any-local"
 
 
 def test_the_owners_research_and_research_private_never_lend(someone_else, tmp_path):
@@ -479,7 +479,7 @@ def test_both_specs_tell_the_model_to_search_by_role_not_name(tool, someone_else
     from research.plugin import QUERY_PRIVACY
 
     if not QUERY_PRIVACY:
-        pytest.skip("this venv's engine predates QUERY_PRIVACY (EvolveJarvis 2026-12-09)")
+        pytest.skip("this venv's engine predates QUERY_PRIVACY (engine 2026-12-09)")
     lent = tool(Spy()).spec.description
     token = talk_scope.ASKER.set("")
     own = tool(Spy()).spec.description

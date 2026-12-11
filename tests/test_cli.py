@@ -271,7 +271,7 @@ def test_ask_records_the_run_for_the_ledger_even_when_it_fails(tmp_path, monkeyp
     """A `running` line, then `failed` under the same id, naming the job that started it."""
     import research.cli as cli
 
-    monkeypatch.setenv("HAI_RUN_PARENT", "prospect-1")
+    monkeypatch.setenv("PRONIS_RUN_PARENT", "prospect-1")
     with pytest.raises(ValueError):
         cmd_ask(Wiki(tmp_path / "wiki"), "   ")
     rows = [json.loads(line) for line in cli.RUNS.read_text().splitlines()]

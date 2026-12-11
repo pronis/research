@@ -53,7 +53,13 @@ SKIP_DIRS = frozenset({".venv", "node_modules", ".git", "var", ".hai-shared"})
 # Never read from the vault, whatever matches.
 VAULT_SKIP_DIRS = frozenset({"data mining", ".obsidian", ".trash", ".git"})
 # Docs covers the memoryfield; code must not return its pages as source.
-MEMORYFIELD = "hai-memoryfield"
+MEMORYFIELD = "memoryfield"
+# Until F7b a box may hold only the old folder names, or both (one a link to the other).
+OLD_MEMORYFIELD = "hai-memoryfield"
+SIDECARS = frozenset({
+    "engine", "context", "surface", "research", "senses", "senses-sources", "voice",
+    "hands", "texting", "prospects", "money",
+})  # fmt: skip
 
 _WORD = re.compile(r"[a-z0-9_]{4,}")
 _TOKEN = re.compile(r"[a-z0-9_]+")
@@ -66,17 +72,17 @@ class LocalError(Exception):
 
 
 def _hai_root() -> Path:
-    return Path(env("HAI_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3])
+    return Path(env("PRONIS_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3])
 
 
 def _configured_vault() -> str:
-    """`private` in ~/.config/hai/vaults.toml (HAI_VAULTS_FILE overrides it).
+    """`private` in ~/.config/pronis/vaults.toml (PRONIS_VAULTS_FILE overrides it).
 
     The box's vault (hai-os D.179).
     """
     import tomllib
     path = Path(
-        env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml"
+        env("PRONIS_VAULTS_FILE") or "~/.config/pronis/vaults.toml"
     ).expanduser()
     try:
         return str(tomllib.loads(path.read_text(encoding="utf-8")).get("private") or "")
@@ -85,7 +91,7 @@ def _configured_vault() -> str:
 
 
 def _vault_root() -> Path:
-    configured = env("HAI_RESEARCH_VAULT") or _configured_vault()
+    configured = env("PRONIS_RESEARCH_VAULT") or _configured_vault()
     return Path(configured or "~/Documents/vault").expanduser()
 
 
@@ -94,7 +100,7 @@ PRIVATE = "private"
 
 
 def _vaults_file() -> Path:
-    return Path(env("HAI_VAULTS_FILE") or "~/.config/hai/vaults.toml").expanduser()
+    return Path(env("PRONIS_VAULTS_FILE") or "~/.config/pronis/vaults.toml").expanduser()
 
 
 def vaults() -> dict[str, Path]:
@@ -295,13 +301,21 @@ def rg_counts(roots: list[Path], kws: list[str], globs: list[str]) -> dict[Path,
     return counts
 
 
+def _memoryfield(root: Path) -> Path:
+    return root / MEMORYFIELD if (root / MEMORYFIELD).is_dir() else root / OLD_MEMORYFIELD
+
+
 def _repos(root: Path) -> list[Path]:
-    return sorted(
-        p
-        for p in root.iterdir()
-        if p.is_dir() and (p.name.startswith("hai-") or p.name == "EvolveJarvis")
-        and p.name != MEMORYFIELD
-    )
+    field = _memoryfield(root).resolve()
+    # A checkout and its link at the old name are one repository: read it once.
+    found = {
+        p.resolve(): p
+        for p in sorted(root.iterdir())
+        if p.is_dir()
+        and (p.name.startswith("hai-") or p.name in SIDECARS or p.name == "EvolveJarvis")
+        and p.resolve() != field
+    }
+    return sorted(found.values())
 
 
 def _parse_codegraph(output: str, repo: Path) -> list[FetchedPage]:
@@ -364,7 +378,7 @@ def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> S
 
 
 def _read_docs(kws: list[str], root: Path, max_sources: int) -> Scored:
-    candidates = sorted((root / MEMORYFIELD / "pages").rglob("*.md"))
+    candidates = sorted((_memoryfield(root) / "pages").rglob("*.md"))
     candidates += sorted(root.glob("*.md")) + sorted((root / "docs").rglob("*.md"))
     for repo in _repos(root):
         candidates += sorted(repo.glob("*.md")) + sorted((repo / "docs").rglob("*.md"))

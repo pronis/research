@@ -21,8 +21,8 @@ from research.search import web_search
 SECRET = "sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA"
 PII = "owner@example.test"
 
-HAI_CONTEXT_EGRESS = (
-    Path(__file__).resolve().parents[2] / "hai-context/src/context/egress.py"
+PRONIS_CONTEXT_EGRESS = (
+    Path(__file__).resolve().parents[2] / "context/src/context/egress.py"
 )
 
 
@@ -71,6 +71,6 @@ def test_pattern_set_has_not_drifted_from_hai_context():
     Compared as source, not imported: importing the package pulls in hai-context's
     whole dependency set, which is exactly the cross-lane coupling RULES.md forbids.
     """
-    if not HAI_CONTEXT_EGRESS.exists():
+    if not PRONIS_CONTEXT_EGRESS.exists():
         pytest.skip("hai-context is not a sibling checkout here")
-    assert _patterns_source(HAI_CONTEXT_EGRESS) == _patterns_source(Path(fence.__file__))
+    assert _patterns_source(PRONIS_CONTEXT_EGRESS) == _patterns_source(Path(fence.__file__))

@@ -205,11 +205,11 @@ def test_a_claim_kept_at_one_step_is_not_also_unverified_from_another():
 
 def test_each_step_is_printed_as_it_happens_only_when_asked(tmp_path, monkeypatch, capsys):
     """A run showed one fixed line for 24 minutes while every source timed out
-    (2026-11-11): with ``HAI_RESEARCH_PROGRESS`` set, each step reaches stderr at once."""
+    (2026-11-11): with ``PRONIS_RESEARCH_PROGRESS`` set, each step reaches stderr at once."""
     research(QUESTION, wiki=Wiki(tmp_path / "quiet"), where=["code"], chat=Model())
     assert capsys.readouterr().err == ""
 
-    monkeypatch.setenv("HAI_RESEARCH_PROGRESS", "1")
+    monkeypatch.setenv("PRONIS_RESEARCH_PROGRESS", "1")
     model = Model()
 
     def slow_docs(messages):
