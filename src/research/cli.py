@@ -73,7 +73,7 @@ DRAFT_ESCALATE = "reason"
 #: id, and `parent` when a background job launched it (`PRONIS_RUN_PARENT`). The
 #: `running` line carries `pid` and `argv` (what `/proc` will show), so a run
 #: killed before it closes reads as lost, not running forever.
-RUNS = Path.home() / ".local" / "state" / "hai" / "research" / "runs.jsonl"
+RUNS = Path.home() / ".local" / "state" / "pronis" / "research" / "runs.jsonl"
 
 
 def _record_run(row: dict[str, Any]) -> None:

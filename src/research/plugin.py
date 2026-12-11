@@ -119,7 +119,8 @@ LENT_MAX_CLAIMS = 20
 #: Cleared for a lent run: no step escalates to a cloud model whatever the owner's lane uses.
 #: `PRONIS_RESEARCH_MODEL` too: the new name is read first, so it would outvote the lent model.
 LENT_DROPPED_ENV = (
-    "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE", "PRONIS_RESEARCH_MODEL",
+    "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE",
+    "HAI_RESEARCH_MODEL", "PRONIS_RESEARCH_MODEL",
 )
 #: hai-context's "a local model on one of the owner's own boxes", the model the asker's own
 #: answer runs on (hai-texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
