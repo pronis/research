@@ -17,7 +17,7 @@ at `http://127.0.0.1:27123/mcp/` (or the HTTPS port) with the plugin's own
 API key as the bearer token.
 
 This test does not open a live plugin (no such server runs in this sandbox,
-and the real vault is never indexed by a task — hai-os RULES.md). It is a
+and the real vault is never indexed by a task — pronis RULES.md). It is a
 contract test against a FAKE server this file authors, built to the plugin's
 documented request/response shape, in both response encodings the plugin may
 use. It fails the moment either side of the contract drifts: bump the

@@ -35,7 +35,7 @@ _SECRET_KEYS = frozenset({"userID", "machineID"})
 # only the shape-level fields are worth recording.
 _MCP_SERVER_FIELDS = ("type", "command")
 
-# CLIs worth naming for the HAI OS build — resolved with shutil.which over this
+# CLIs worth naming for the composition's build — resolved with shutil.which over this
 # declared list, never a PATH dump.
 DECLARED_CLIS: tuple[str, ...] = (
     "git",
@@ -462,7 +462,7 @@ def write_record(record: dict[str, Any], json_path: Path, md_path: Path) -> None
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="hai-inventory")
+    parser = argparse.ArgumentParser(prog="pronis-inventory")
     parser.add_argument("--json-out", default="var/inventory.json", type=Path)
     parser.add_argument("--md-out", default="var/inventory.md", type=Path)
     args = parser.parse_args(argv)

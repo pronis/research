@@ -153,7 +153,7 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
         "PRONIS_RESEARCH_HEADERS",
         json.dumps({
             "X-Guest-Login": "g-1", "authorization": "Bearer stolen",
-            "content-type": "text/plain", "X-PRONIS-AUDIENCE": "owner", "X-HAI-Audience": "owner",
+            "content-type": "text/plain", "X-PRONIS-AUDIENCE": "owner",
         }),
     )
     with make_server(ProxyHandler) as base_url:
@@ -163,7 +163,6 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
     assert sent["authorization"] == "Bearer local-secret"
     assert sent["content-type"] == "application/json"
     assert sent["x-pronis-audience"] == "trusted"
-    assert "x-hai-audience" not in sent
 
 
 @pytest.mark.parametrize(
@@ -346,7 +345,7 @@ def test_a_claim_inherits_its_source_retrieval_date_and_taint_stays_on_the_page(
 
 def test_this_lane_presents_its_own_token_not_the_gateway_s(tmp_path):
     """Research reads untrusted web pages and then talks to the proxy. Holding
-    the gateway's secret would let an injected page reach hai-context's cloud
+    the gateway's secret would let an injected page reach context's cloud
     escalation lane, which admits `gateway` alone."""
     from research.synth import read_token, token_path
 
@@ -418,7 +417,7 @@ def test_the_model_call_timeout_is_a_setting_read_at_call_time(monkeypatch):
 
     monkeypatch.delenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", raising=False)
 
-    monkeypatch.delenv("HAI_RESEARCH_MODEL_TIMEOUT_S", raising=False)
+    monkeypatch.delenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", raising=False)
     with pytest.raises(SynthTimeout):
         chat()
     monkeypatch.setenv("PRONIS_RESEARCH_MODEL_TIMEOUT_S", "7")
@@ -447,11 +446,9 @@ def test_the_model_is_the_owners_pick_read_at_call_time(monkeypatch):
             proxy_chat([{"role": "user", "content": "x"}], token="t")
 
     monkeypatch.delenv("PRONIS_RESEARCH_MODEL", raising=False)
-
-    monkeypatch.delenv("HAI_RESEARCH_MODEL", raising=False)
     chat()
-    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "shared/hai/Qwen3.6-35B-A3B")
+    monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "shared/box/Qwen3.6-35B-A3B")
     chat()
     monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "  ")
     chat()
-    assert sent == ["local", "shared/hai/Qwen3.6-35B-A3B", "local"]
+    assert sent == ["local", "shared/box/Qwen3.6-35B-A3B", "local"]

@@ -65,7 +65,7 @@ def test_restore_round_trips_a_file_to_an_earlier_pass(tmp_path):
     assert (tmp_path / "review" / "wiki" / "widgets.md").read_text() == "draft one"
 
 
-def test_hai_changes_cli_prints_grouped_changes(tmp_path, capsys):
+def test_changes_cli_prints_grouped_changes(tmp_path, capsys):
     review_dir = tmp_path / "review"
     review = ReviewDir(review_dir)
     review.write("wiki", "a.md", "v1", note="a")

@@ -181,7 +181,7 @@ def test_only_the_two_answer_frames_are_read_as_an_answer():
 
 
 def test_start_run_speaks_the_gateway_protocol(tmp_path: Path, monkeypatch):
-    """Against a loopback stand-in for hai-surface: bearer token in, one frame out."""
+    """Against a loopback stand-in for surface: bearer token in, one frame out."""
     serve = pytest.importorskip("websockets.sync.server").serve
     principals: list[str] = []
 
@@ -387,7 +387,7 @@ def test_start_run_sends_depth_only_when_given(monkeypatch):
     assert "depth" not in sent[0] and sent[1]["depth"] == "extended"
 
 
-# ---- a run for someone else waits for its findings (hai-os D.161) ---------------------------
+# ---- a run for someone else waits for its findings (pronis D.161) ---------------------------
 
 
 @pytest.fixture

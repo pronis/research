@@ -1,7 +1,7 @@
 """S7: an accepted plan item is a claim; this turns the claim into a bench run.
 
 S3 writes an item's ``why_this_user`` as prose and stops — nothing here or
-there ever measured whether adopting it actually helped. hai-os's
+there ever measured whether adopting it actually helped. pronis's
 ``machine/bench/plan.py`` (X5) can replay the owner's own past turns against
 two harness configurations and report a verdict that refuses to call noise a
 result. This module is the join: an accepted, staged item becomes that
@@ -11,7 +11,7 @@ serves; the finished report's verdict comes back onto the same ledger entry
 S3 already writes, under a new ``bench`` key, so a plan.md render downstream
 can show "tested: no difference detectable" instead of silence.
 
-**Only a skill-kind item is expressible.** hai-os's ``HarnessVariant`` writes
+**Only a skill-kind item is expressible.** pronis's ``HarnessVariant`` writes
 its bundle into the repo copy alone — ``claude_md`` and a ``skills`` mapping,
 never anything under ``~/.claude`` (its own docstring is explicit: "never in
 ``~/.claude``"). A staged skill's directory is exactly a ``skills`` entry; a
@@ -114,7 +114,7 @@ def variant_names(item: PlanItem) -> tuple[str, str]:
 
 
 def bench_variants(item: PlanItem, staged_path: str, *, model: str) -> dict[str, dict[str, Any]]:
-    """The two `[variants.<name>]` tables `plan.load_plan` (hai-os) parses —
+    """The two `[variants.<name>]` tables `plan.load_plan` (pronis) parses —
     same model both lanes, the staged skill directory the only difference."""
     if item.kind != SKILL_KIND:
         raise BenchBridgeError(
@@ -148,7 +148,7 @@ def render_plan_toml(
     repeats: int = 5,
     name: str | None = None,
 ) -> str:
-    """The plan file itself, in the shape `plan.load_plan` (hai-os) reads: one
+    """The plan file itself, in the shape `plan.load_plan` (pronis) reads: one
     `[plan]` table naming this item's own task set, and one
     `[variants.<name>]` table per lane `bench_variants` built."""
     variants = bench_variants(item, staged_path, model=model)
@@ -310,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="hai-bench-bridge",
+        prog="pronis-bench-bridge",
         description="Turn an accepted plan item into a bench plan, or ingest its finished verdict.",
     )
     parser.add_argument("--ledger", type=Path, required=True)
@@ -368,9 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     for job in result["prepared"]:
         print(f"{job['item_id']}: {job['turns']} turn(s) across {job['repos']} repo(s)")
-        print(f"  run:   python <hai-os>/machine/bench/plan.py {job['plan']}")
+        print(f"  run:   python <pronis>/machine/bench/plan.py {job['plan']}")
         print(
-            f"  then:  hai-bench-bridge --ledger {args.ledger} "
+            f"  then:  pronis-bench-bridge --ledger {args.ledger} "
             f"--ingest-report {job['report']} --item-id {job['item_id']}"
         )
     for skip in result["untestable"]:

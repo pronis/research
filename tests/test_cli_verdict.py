@@ -1,4 +1,4 @@
-"""`hai-research verdict`: the capability verdict over the CLI, for hai-os's dispatcher."""
+"""`pronis-research verdict`: the capability verdict over the CLI, for pronis's dispatcher."""
 
 from __future__ import annotations
 

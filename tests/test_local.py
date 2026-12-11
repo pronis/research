@@ -7,7 +7,7 @@ import pytest
 from research import local, synth
 from research.taint import LOCAL
 
-# Trimmed from a real `codegraph explore --path hai-context --max-files 2 ...` run.
+# Trimmed from a real `codegraph explore --path context --max-files 2 ...` run.
 CODEGRAPH_SAMPLE = """**Exploration: ledger cap escalation**
 
 Found 24 symbols across 1 file.
@@ -51,7 +51,7 @@ def test_unknown_place_raises(tmp_path):
 
 
 def test_no_keywords_returns_nothing(tmp_path):
-    _write(tmp_path / "hai-x" / "a.py", "zebrafish\n")
+    _write(tmp_path / "surface" / "a.py", "zebrafish\n")
     assert local.read_local("code", "what is it?", max_sources=3, roots={"code": tmp_path}) == []
 
 
@@ -61,17 +61,17 @@ def test_missing_root_is_an_error(tmp_path):
 
 
 def test_code_rg_returns_best_match_first(tmp_path):
-    _write(tmp_path / "hai-x" / "weak.py", "zebrafish = 1\n")
-    strong = _write(tmp_path / "hai-x" / "strong.py", "def ledger():\n    zebrafish = escalate\n")
-    _write(tmp_path / "hai-x" / "node_modules" / "skip.py", "zebrafish ledger escalate\n")
+    _write(tmp_path / "surface" / "weak.py", "zebrafish = 1\n")
+    strong = _write(tmp_path / "surface" / "strong.py", "def ledger():\n    zebrafish = escalate\n")
+    _write(tmp_path / "surface" / "node_modules" / "skip.py", "zebrafish ledger escalate\n")
     pages = local.read_local("code", QUESTION, max_sources=5, roots={"code": tmp_path})
     assert [p.url for p in pages][0] == f"file://{strong}"
     assert len(pages) == 2 and all(p.taint == LOCAL for p in pages)
 
 
 def test_code_parses_codegraph_output(tmp_path, monkeypatch):
-    _write(tmp_path / "hai-ctx" / ".codegraph" / "x", "")
-    src = _write(tmp_path / "hai-ctx" / "src" / "ledger.py", "x\n")
+    _write(tmp_path / "context" / ".codegraph" / "x", "")
+    src = _write(tmp_path / "context" / "src" / "ledger.py", "x\n")
     monkeypatch.setattr(local.shutil, "which", lambda n: f"/bin/{n}")
     calls = []
 
@@ -95,10 +95,10 @@ def test_code_without_any_tool_is_an_error(tmp_path, monkeypatch):
 
 
 def test_docs_match_first_and_cap(tmp_path):
-    page = _write(tmp_path / "hai-memoryfield" / "pages" / "a.md", "zebrafish ledger escalate\n")
-    _write(tmp_path / "hai-surface" / "docs" / "b.md", "zebrafish only\n")
+    page = _write(tmp_path / "memoryfield" / "pages" / "a.md", "zebrafish ledger escalate\n")
+    _write(tmp_path / "surface" / "docs" / "b.md", "zebrafish only\n")
     _write(tmp_path / "README.md", "ledger only\n")
-    _write(tmp_path / "hai-surface" / "var" / "c.md", "zebrafish ledger escalate\n")
+    _write(tmp_path / "surface" / "var" / "c.md", "zebrafish ledger escalate\n")
     roots = {"docs": tmp_path}
     pages = local.read_local("docs", QUESTION, max_sources=5, roots=roots)
     assert pages[0].url == f"file://{page}"
@@ -133,20 +133,20 @@ def test_two_words_together_find_the_identifier_they_name(tmp_path):
     # Live 2026-10-24: "how does the gateway start a research run" ranked
     # install.sh first; the answer was `research_run`, the two words joined.
     for n in range(4):
-        _write(tmp_path / "hai-x" / f"other{n}.py", "gateway research start\n" * 3)
-    answer = _write(tmp_path / "hai-x" / "gw.py", "def research_run(gateway):\n    start()\n")
+        _write(tmp_path / "surface" / f"other{n}.py", "gateway research start\n" * 3)
+    answer = _write(tmp_path / "surface" / "gw.py", "def research_run(gateway):\n    start()\n")
     question = "how does the gateway start a research run"
     pages = local.read_local("code", question, max_sources=1, roots={"code": tmp_path})
     assert pages[0].url == f"file://{answer}"
 
 
 def test_code_searches_sidecars_the_root_ignores(tmp_path, monkeypatch):
-    # hai-os's .gitignore lists every nested repo, and rg obeys it from the root.
+    # pronis's .gitignore lists every nested repo, and rg obeys it from the root.
     monkeypatch.setattr(local.shutil, "which", lambda name: "rg" if name == "rg" else None)
     (tmp_path / ".git").mkdir()
-    _write(tmp_path / ".gitignore", "/hai-x/\n")
-    (tmp_path / "hai-x" / ".git").mkdir(parents=True)
-    page = _write(tmp_path / "hai-x" / "a.py", "zebrafish ledger escalate\n")
+    _write(tmp_path / ".gitignore", "/surface/\n")
+    (tmp_path / "surface" / ".git").mkdir(parents=True)
+    page = _write(tmp_path / "surface" / "a.py", "zebrafish ledger escalate\n")
     pages = local.read_local("code", QUESTION, max_sources=3, roots={"code": tmp_path})
     assert [p.url for p in pages] == [f"file://{page}"]
 
@@ -166,7 +166,7 @@ def test_vault_request_words_are_not_keywords():
 
 def test_excerpt_is_verbatim_and_centred(tmp_path):
     body = "filler line\n" * 2000 + "the zebrafish ledger sits here\n" + "filler line\n" * 2000
-    _write(tmp_path / "hai-memoryfield" / "pages" / "big.md", body)
+    _write(tmp_path / "memoryfield" / "pages" / "big.md", body)
     (page,) = local.read_local("docs", QUESTION, max_sources=1, roots={"docs": tmp_path})
     assert len(page.text) <= local.EXCERPT_CHARS
     assert page.text in body
@@ -198,12 +198,12 @@ def test_readable_refuses_a_symlink_out_of_the_root(tmp_path):
 
 
 def test_big_files_are_skipped(tmp_path):
-    _write(tmp_path / "hai-memoryfield" / "pages" / "big.md", "zebrafish " * 200_000)
+    _write(tmp_path / "memoryfield" / "pages" / "big.md", "zebrafish " * 200_000)
     assert local.read_local("docs", QUESTION, max_sources=3, roots={"docs": tmp_path}) == []
 
 
 def test_code_ranks_source_before_tests(tmp_path):
-    test = _write(tmp_path / "hai-x" / "tests" / "test_a.py", "zebrafish ledger escalate\n" * 5)
-    source = _write(tmp_path / "hai-x" / "src" / "a.py", "zebrafish ledger\n" + "x = 1\n" * 50)
+    test = _write(tmp_path / "surface" / "tests" / "test_a.py", "zebrafish ledger escalate\n" * 5)
+    source = _write(tmp_path / "surface" / "src" / "a.py", "zebrafish ledger\n" + "x = 1\n" * 50)
     pages = local.read_local("code", QUESTION, max_sources=2, roots={"code": tmp_path})
     assert [p.url for p in pages] == [f"file://{source}", f"file://{test}"]

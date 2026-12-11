@@ -357,7 +357,7 @@ def render_markdown(records: Sequence[AdoptionRecord]) -> str:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="hai-adoption")
+    parser = argparse.ArgumentParser(prog="pronis-adoption")
     parser.add_argument("--ledger", type=Path, required=True)
     parser.add_argument("--md-out", default="var/adoption.md", type=Path)
     args = parser.parse_args(argv)

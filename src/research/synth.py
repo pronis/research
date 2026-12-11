@@ -6,7 +6,7 @@ directly: that is the one component that transcripts, budgets and fences a
 request, and a second path to a model would be a second, unfenced one. The token
 is this lane's and not the gateway's on purpose: everything here has read
 untrusted web pages by the time it calls, and the proxy lets this token escalate
-to the cloud only for `reason` and `cheap` (hai-context `cloud.PRINCIPAL_PURPOSES`,
+to the cloud only for `reason` and `cheap` (context `cloud.PRINCIPAL_PURPOSES`,
 D.83), where the gateway may use every purpose. Here the critic escalates, and it sees
 web search results alone: no local place's text, the vault's included, is ever put in
 an escalated call. The one other case is opt-in: with `PRONIS_RESEARCH_ESCALATE` set to a
@@ -77,7 +77,7 @@ from .wiki import Claim, Page, Wiki, grade, today
 DEFAULT_PROXY = "http://127.0.0.1:18701"
 # One file per principal since 2026-09-08. This lane reads untrusted web pages
 # and then talks to the proxy, so it must not hold the gateway's secret: only
-# `gateway` may drive hai-context's cloud escalation lane, and an injected page
+# `gateway` may drive context's cloud escalation lane, and an injected page
 # reaching that budget through this lane is exactly what the split prevents.
 DEFAULT_TOKEN_DIR = "~/.config/pronis/tokens"
 RESEARCH = "research"
@@ -85,10 +85,10 @@ RESEARCH = "research"
 # On such a box every caller already holds this secret, so nothing is widened.
 DEFAULT_TOKEN_FILE = "~/.config/pronis/token"
 DEFAULT_MODEL = "local"
-#: The model the box's owner picked (hai-surface sets it from the header pick, read when
+#: The model the box's owner picked (surface sets it from the header pick, read when
 #: called): a friend's or a model box's name, else this box's own card answers.
 MODEL_ENV = "PRONIS_RESEARCH_MODEL"
-#: Set (hai-surface does) to print each step on stderr as it happens, so a run's window can
+#: Set (surface does) to print each step on stderr as it happens, so a run's window can
 #: show it live; unset, stderr carries only errors, as other callers read it.
 PROGRESS_ENV = "PRONIS_RESEARCH_PROGRESS"
 PROGRESS_PREFIX = "progress: "
@@ -140,7 +140,7 @@ CRITIC_PROMPT = (
 CRITIC_ESCALATE = "reason"
 #: Opt-in cloud escalation of a whole web-only run, read when called; unset or empty is off.
 ESCALATE_ENV = "PRONIS_RESEARCH_ESCALATE"
-#: The purposes hai-context lets this lane's token escalate for (`cloud.PRINCIPAL_PURPOSES`).
+#: The purposes context lets this lane's token escalate for (`cloud.PRINCIPAL_PURPOSES`).
 ESCALATABLE = ("reason", "cheap")
 CRITIC_REASON = "research critic"
 # The critic needs more candidates than the run reads, but its prompt stays small.
@@ -356,7 +356,7 @@ def read_token(token_file: str | Path | None = None) -> str:
         raise SynthError(f"no local token at {path}: {exc}") from exc
 
 
-#: hai-context's own header and audience name (`identity.py`), restated rather
+#: context's own header and audience name (`identity.py`), restated rather
 #: than imported: sidecars integrate over the wire, not over cross-repo imports.
 AUDIENCE_HEADER = "x-pronis-audience"
 KIND_HEADER = "x-pronis-kind"
@@ -365,9 +365,9 @@ KIND_HEADER = "x-pronis-kind"
 SYNTH_AUDIENCE = "trusted"
 SYNTH_KIND = "research"
 ESCALATE_HEADER = "x-pronis-escalate"
-#: hai-context records it on the exchange, so the bar's GPU label names this lane.
+#: context records it on the exchange, so the bar's GPU label names this lane.
 TASK_HEADER = "x-pronis-task"
-#: The task this run's calls are charged to: hai-context caps cloud spend per task, so
+#: The task this run's calls are charged to: context caps cloud spend per task, so
 #: `cmd_ask` names each run apart; a call outside a run is the lane's own.
 RUN_TASK: ContextVar[str] = ContextVar("RUN_TASK", default=SYNTH_KIND)
 #: Where the proxy is, and extra request headers as a JSON object, both read when
@@ -413,7 +413,7 @@ def proxy_chat(
 ) -> str:
     """One non-streaming completion through :18701. The seam tests replace.
 
-    ``escalate`` is a hai-context purpose (``reason``, ``cheap``): the proxy routes
+    ``escalate`` is a context purpose (``reason``, ``cheap``): the proxy routes
     the call to that pinned cloud model instead of the local one, under its caps.
     """
     base_url = base_url or env(PROXY_ENV) or DEFAULT_PROXY
@@ -423,8 +423,8 @@ def proxy_chat(
         if timeout <= 0:
             raise SynthError(f"{TIMEOUT_ENV} must be above 0, got {timeout}")
     # No `enable_thinking`: whether the local model thinks here is the owner's research
-    # switch, which hai-context applies, retrying once without thinking a reply that
-    # thinking left empty (hai-os DECISIONS D.110).
+    # switch, which context applies, retrying once without thinking a reply that
+    # thinking left empty (pronis DECISIONS D.110).
     body = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
     escalation = (
         {ESCALATE_HEADER: escalate, f"{ESCALATE_HEADER}-reason": escalate_reason}
@@ -438,16 +438,14 @@ def proxy_chat(
         # This lane sends its own system prompt and never runs an agent
         # loop, so the owner's constitution reaches it only here: the proxy
         # composes the trusted reader's research sections and prepends them
-        # (hai-context `identity.py`).
+        # (context `identity.py`).
         AUDIENCE_HEADER: SYNTH_AUDIENCE,
         KIND_HEADER: SYNTH_KIND,
         TASK_HEADER: RUN_TASK.get(),
     }
     # Under the lane's own headers: the environment adds a login, it cannot swap
     # the token, the audience or the escalation. Case-folded, as HTTP names are.
-    # Both spellings, so an old-named `x-hai-audience` cannot ride beside the lane's own.
     taken = {name.lower() for name in fixed}
-    taken |= {name.replace("x-pronis-", "x-hai-") for name in taken}
     extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}

@@ -16,7 +16,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-_GIT_AUTHOR = "HAI review <review@localhost>"
+_GIT_AUTHOR = "Pronis review <review@localhost>"
 
 
 class ReviewError(Exception):
@@ -51,7 +51,7 @@ class ReviewDir:
         self.root.mkdir(parents=True, exist_ok=True)
         if not (self.root / ".git").exists():
             _run(self.root, "init", "-q")
-            _run(self.root, "config", "user.name", "hai-review-bot")
+            _run(self.root, "config", "user.name", "pronis-review-bot")
             _run(self.root, "config", "user.email", "review@localhost")
 
     def write(self, kind: str, relpath: str, content: str, *, note: str | None = None) -> str:

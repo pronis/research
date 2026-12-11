@@ -1,4 +1,4 @@
-# hai-research — ARCHITECTURE
+# pronis-research — ARCHITECTURE
 
 ## What it owns
 
@@ -13,12 +13,12 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 ## Contract
 
 - Spec: Spec 5 (LLM-Wiki, learn-before-do). The pattern is Karpathy's LLM Wiki as extended by LLM Wiki v2 (rohitg00).
-- Port: none. Models are reached only through `hai-context` on `:18701`.
+- Port: none. Models are reached only through `context` on `:18701`.
 - Auth: the shared local token, when it calls `:18701`.
 
 ## How it enters OpenJarvis
 
-`hai-research verdict --json` answers the capability verdict to pronis's dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh agent through `run_tier`; this repo launches no agent.
+`pronis-research verdict --json` answers the capability verdict to pronis's dispatcher (`background/dispatch.py`), which runs the matched skill in a fresh agent through `run_tier`; this repo launches no agent.
 
 `[plugins] modules = ["research.plugin"]` → `ToolRegistry` key `research`, so any turn (avatar, cockpit, voice) can start a run by calling a tool.
 
@@ -27,14 +27,14 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 | seam | direction | contract |
 | --- | --- | --- |
 | web | in | `search.py` (the owner's SearXNG when `PRONIS_RESEARCH_SEARXNG_URL` is set, ddgs as the fallback and when it is unset) and `fetch.py` (trafilatura), both paced by `polite.py`. Every result is stamped `EXTERNAL` at entry (`taint.py`) — web content is exactly as attacker-written as email. Tests run against an in-process fake HTTP server; no test reaches the live web. |
-| web | out | the query and the URL are the only requests this repo opens that `hai-context` never sees. `fence.py` redacts the query (before SearXNG and before ddgs alike) and refuses a URL carrying a secret, using a copy of `hai_context.egress.PATTERNS` — that file stays the source of truth, and `tests/test_fence.py` fails when the copies drift. No spend cap and no ledger row on these two: hai-context has no write endpoint for either. |
+| web | out | the query and the URL are the only requests this repo opens that `context` never sees. `fence.py` redacts the query (before SearXNG and before ddgs alike) and refuses a URL carrying a secret, using a copy of `context.egress.PATTERNS` — that file stays the source of truth, and `tests/test_fence.py` fails when the copies drift. No spend cap and no ledger row on these two: context has no write endpoint for either. |
 | local places | in | `local.py`: `code` (codegraph over indexed repos, `rg` over the rest), `docs` (the memoryfield's pages and the repos' Markdown), `vault` (`rg` over the owner's vault, `PRONIS_RESEARCH_VAULT`, never `Data Mining/`, `~/whatsapp` or a symlink out of it). Plain code, stamped `LOCAL`. The critic never sees a local place, so no local text reaches the cloud lane. |
 | model | out | `:18701` only. Never a model endpoint directly, so the egress fence and the ledger see every call. |
 | verdict | out | `verdict.decide` branches on observables only and returns `can` / `learn-first` / `escalate` with those observables. Mechanical, never a self-report. This is the one escalation contract. |
-| verdict | in | `hai-research verdict`: the dispatcher in pronis asks it, the audit row lands in `var/review/verdicts.jsonl`. |
+| verdict | in | `pronis-research verdict`: the dispatcher in pronis asks it, the audit row lands in `var/review/verdicts.jsonl`. |
 | skill staging | out | `vetter.py`'s two gates before staging; a staged skill is inert until approved. |
-| engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then hai-surface's `research.run` on `:18700`, carrying the model's own choice of `sources` (1-12, default 3) and `where` (`web`, `code`, `docs`; default all three; the verdict runs only when `web` is in it) and an optional `selection` (`fixed` or `evidence`, see the README), which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
-| private research | in | `plugin.py`'s `research_private` tool searches the vault alone. It is `requires_confirmation`, and engine's `approval_policy.ALWAYS_ASK` makes every call park for the owner. It connects with the engine's `gateway` token: hai-surface refuses a vault run from any principal but `cockpit` and `gateway`, and sends its page to the cockpit only. |
+| engine tools | in | `plugin.py`'s `research` tool. It never blocks the turn: `verdict.decide` first — a question the installed library covers answers `can` and no web run is paid for — then surface's `research.run` on `:18700`, carrying the model's own choice of `sources` (1-12, default 3) and `where` (`web`, `code`, `docs`; default all three; the verdict runs only when `web` is in it) and an optional `selection` (`fixed` or `evidence`, see the README), which already owns the one-run-at-a-time slot and broadcasts the finished page as an `a2ui.panel`. |
+| private research | in | `plugin.py`'s `research_private` tool searches the vault alone. It is `requires_confirmation`, and engine's `approval_policy.ALWAYS_ASK` makes every call park for the owner. It connects with the engine's `gateway` token: surface refuses a vault run from any principal but `cockpit` and `gateway`, and sends its page to the cockpit only. |
 | review directory | out | `review.py` — one git repository, every background pass a commit. |
 
 ## Modules
@@ -53,7 +53,7 @@ The lane runs on **divide and conquer**: plain code searches, reads, chunks and 
 | `src/research/vetter.py` | the two gates every drafted or imported skill passes |
 | `src/research/skills.py` | the skill library — seeded, never cold, one decider file on top |
 | `src/research/verdict.py` | Stage 4: the mechanical capability verdict (`can` / `learn-first` / `escalate`) |
-| `src/research/changes.py` | `hai-changes since <ref\|date>` — what background passes did while the owner was away |
+| `src/research/changes.py` | `pronis-changes since <ref\|date>` — what background passes did while the owner was away |
 | `src/research/scientist/` | S0–S7: inventory, gaps, interview, plan, populate, adoption, bench — one arc with a person present |
 | `seed/` | the seeded library: `catalog`, `manuals`, `shelf`, `skills`, and `DECIDER.md` |
 

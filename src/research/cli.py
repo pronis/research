@@ -1,4 +1,4 @@
-"""``hai-research``: a thin argparse shell over the pipeline that already exists.
+"""``pronis-research``: a thin argparse shell over the pipeline that already exists.
 
 This module writes no research logic of its own. `list` reads pages straight
 off `wiki.Wiki`, `show` renders one through `panel.panel`, and `ask` is
@@ -7,7 +7,7 @@ page it wrote through `review.ReviewDir`. Everything cited, graded and
 verified about a page is decided in `synth.py` and `wiki.py`; this file only
 shapes what already exists into JSON.
 
-The caller is a subprocess spawned by hai-surface's gateway (Spec 1), reading
+The caller is a subprocess spawned by surface's gateway (Spec 1), reading
 whatever this process writes to stdout. That means two things nowhere else in
 this repo has to care about: `--wiki` resolves against this file's own path,
 never the working directory the gateway happened to start from, and every
@@ -49,7 +49,7 @@ from .synth import (
 )
 from .wiki import PARAPHRASED, QUOTED, Wiki, parse, render
 
-# `research/src/research/cli.py` -> `hai-research`. Resolved from this
+# `research/src/research/cli.py` -> `pronis-research`. Resolved from this
 # file rather than `Path.cwd()` because the gateway that spawns this CLI runs
 # from its own repo, not this one — a cwd-relative default would point at
 # whatever directory the gateway happened to start in.
@@ -68,7 +68,7 @@ MAX_QUESTION_CHARS = 500
 MAX_PAGE_DOCS = 3
 DRAFT_ESCALATE = "reason"
 
-#: One line per `ask` for the cockpit's run ledger (hai-surface `runs.py` names
+#: One line per `ask` for the cockpit's run ledger (surface `runs.py` names
 #: this path): `running` when it starts, then `done` or `failed` under the same
 #: id, and `parent` when a background job launched it (`PRONIS_RUN_PARENT`). The
 #: `running` line carries `pid` and `argv` (what `/proc` will show), so a run
@@ -262,7 +262,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
 
     parser = argparse.ArgumentParser(
-        prog="hai-research", description="A CLI over the wiki this repo already builds."
+        prog="pronis-research", description="A CLI over the wiki this repo already builds."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -351,7 +351,7 @@ def _build_parser() -> argparse.ArgumentParser:
     draft.add_argument(
         "--escalate",
         default=DRAFT_ESCALATE,
-        help="hai-context purpose that drafts the skill; 'none' keeps the local model",
+        help="context purpose that drafts the skill; 'none' keeps the local model",
     )
 
     verdict = sub.add_parser(
