@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run the scientist arc straight out of a checkout, with no install step.
 
-The same entrypoint the `hai-scientist` console script exposes; this one only
+The same entrypoint the `pronis-scientist` console script exposes; this one only
 puts `src/` on the path first, so `python3 scripts/scientist.py --scan-only`
 works on a machine that has nothing set up yet — which is the machine this tool
 is for.

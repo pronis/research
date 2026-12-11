@@ -1,4 +1,4 @@
-"""`hai-changes since <ref|date>` — what background passes did while the owner was away.
+"""`pronis-changes since <ref|date>` — what background passes did while the owner was away.
 
 Thin CLI over `review.ReviewDir.since`, grouped by kind, for a Monday-morning read.
 """
@@ -25,7 +25,7 @@ def format_changes(grouped: dict[str, list]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="hai-changes")
+    parser = argparse.ArgumentParser(prog="pronis-changes")
     sub = parser.add_subparsers(dest="command", required=True)
     since = sub.add_parser("since", help="changes since a commit ref or an ISO date")
     since.add_argument("ref_or_date")

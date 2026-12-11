@@ -162,8 +162,8 @@ def test_repo_language_and_half_referencing_config_lift_a_gap(tmp_path: Path):
         ],
     )
     record = inventory(
-        repo("hai-research", "Python"),
-        repo("hai-surface", "Python"),
+        repo("pronis-research", "Python"),
+        repo("surface", "Python"),
         project("/p", allowed_tools=["mcp__pyright-lsp__hover"]),
     )
 

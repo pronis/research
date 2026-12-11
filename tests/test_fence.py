@@ -1,8 +1,8 @@
-"""The fence over hai-research's own two web requests.
+"""The fence over pronis-research's own two web requests.
 
 The search query is redacted before it leaves; a URL carrying a secret is refused
 rather than rewritten. The last test is the one that matters over time: the pattern
-set is a copy of hai-context's, and this fails when the copies drift.
+set is a copy of context's, and this fails when the copies drift.
 """
 
 from __future__ import annotations
@@ -65,12 +65,12 @@ def test_a_plain_url_with_a_millisecond_timestamp_still_fetches():
     assert url_leaks("http://example.test/article?t=1725792000000") == ()
 
 
-def test_pattern_set_has_not_drifted_from_hai_context():
-    """hai_context.egress is the source of truth; this copy must match it exactly.
+def test_pattern_set_has_not_drifted_from_context():
+    """context.egress is the source of truth; this copy must match it exactly.
 
-    Compared as source, not imported: importing the package pulls in hai-context's
+    Compared as source, not imported: importing the package pulls in context's
     whole dependency set, which is exactly the cross-lane coupling RULES.md forbids.
     """
     if not PRONIS_CONTEXT_EGRESS.exists():
-        pytest.skip("hai-context is not a sibling checkout here")
+        pytest.skip("context is not a sibling checkout here")
     assert _patterns_source(PRONIS_CONTEXT_EGRESS) == _patterns_source(Path(fence.__file__))

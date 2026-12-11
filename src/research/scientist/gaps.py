@@ -395,7 +395,7 @@ def render_markdown(gaps: list[Gap], *, total: int | None = None) -> str:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="hai-gaps")
+    parser = argparse.ArgumentParser(prog="pronis-gaps")
     parser.add_argument("--inventory", default="var/inventory.json", type=Path)
     parser.add_argument("--md-out", default="var/gaps.md", type=Path)
     parser.add_argument("--limit", default=DEFAULT_LIMIT, type=int)

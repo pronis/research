@@ -337,7 +337,7 @@ def test_no_save_writes_nothing_and_commits_nothing_and_keeps_no_question(
     wiki_dir = review / "wiki"
     wrote = []
     monkeypatch.setattr(cli.ReviewDir, "write", lambda *a, **k: wrote.append(a))
-    monkeypatch.setattr(sys, "orig_argv", ["hai-research", "ask", QUESTION, "--no-save"])
+    monkeypatch.setattr(sys, "orig_argv", ["pronis-research", "ask", QUESTION, "--no-save"])
     with make_server(WebHandler) as base:
         out = _cli_ask(None, base)
     assert wrote == [] and not review.exists()
@@ -346,7 +346,7 @@ def test_no_save_writes_nothing_and_commits_nothing_and_keeps_no_question(
     assert [r["status"] for r in rows] == ["running", "done"]
     assert all(r["question"] is None for r in rows)
     assert QUESTION not in cli.RUNS.read_text()
-    assert rows[0]["argv"] == ["hai-research", "ask", "<question>", "--no-save"]
+    assert rows[0]["argv"] == ["pronis-research", "ask", "<question>", "--no-save"]
     assert rows[1]["depth"] == "extended"
     assert not wiki_dir.exists()
 

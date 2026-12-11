@@ -54,8 +54,6 @@ SKIP_DIRS = frozenset({".venv", "node_modules", ".git", "var", ".hai-shared"})
 VAULT_SKIP_DIRS = frozenset({"data mining", ".obsidian", ".trash", ".git"})
 # Docs covers the memoryfield; code must not return its pages as source.
 MEMORYFIELD = "memoryfield"
-# Until F7b a box may hold only the old folder names, or both (one a link to the other).
-OLD_MEMORYFIELD = "hai-memoryfield"
 SIDECARS = frozenset({
     "engine", "context", "surface", "research", "senses", "senses-sources", "voice",
     "hands", "texting", "prospects", "money",
@@ -71,14 +69,14 @@ class LocalError(Exception):
     """A place cannot be read at all: its root is missing or its tool is not installed."""
 
 
-def _hai_root() -> Path:
-    return Path(env("PRONIS_RESEARCH_HAI_ROOT") or Path(__file__).resolve().parents[3])
+def _root() -> Path:
+    return Path(env("PRONIS_RESEARCH_ROOT") or Path(__file__).resolve().parents[3])
 
 
 def _configured_vault() -> str:
     """`private` in ~/.config/pronis/vaults.toml (PRONIS_VAULTS_FILE overrides it).
 
-    The box's vault (hai-os D.179).
+    The box's vault (pronis D.179).
     """
     import tomllib
     path = Path(
@@ -302,17 +300,17 @@ def rg_counts(roots: list[Path], kws: list[str], globs: list[str]) -> dict[Path,
 
 
 def _memoryfield(root: Path) -> Path:
-    return root / MEMORYFIELD if (root / MEMORYFIELD).is_dir() else root / OLD_MEMORYFIELD
+    return root / MEMORYFIELD
 
 
 def _repos(root: Path) -> list[Path]:
     field = _memoryfield(root).resolve()
-    # A checkout and its link at the old name are one repository: read it once.
+    # A checkout and a link to it are one repository: read it once.
     found = {
         p.resolve(): p
         for p in sorted(root.iterdir())
         if p.is_dir()
-        and (p.name.startswith("hai-") or p.name in SIDECARS or p.name == "EvolveJarvis")
+        and (p.name in SIDECARS or p.name == "EvolveJarvis")
         and p.resolve() != field
     }
     return sorted(found.values())
@@ -364,7 +362,7 @@ def _read_code(question: str, kws: list[str], root: Path, max_sources: int) -> S
                             str(max_sources), question])
                 pages += _parse_codegraph(out, repo) if out else []
     if rg:
-        # Each sidecar named itself: hai-os's .gitignore lists them, and rg obeys it.
+        # Each sidecar named itself: pronis's .gitignore lists them, and rg obeys it.
         found = _rg_files([root, *_repos(root)], kws, [f"*.{s}" for s in SOURCE_SUFFIXES]) or []
         files = [p for f in found if (p := _readable(f, root, frozenset()))]
         pages += [page for _, page in _rank(files, kws, max_sources)]
@@ -401,7 +399,7 @@ def _read_scored(
 ) -> Scored:
     if place not in LOCAL_PLACES:
         raise ValueError(f"unknown local place {place!r}; expected one of {LOCAL_PLACES}")
-    root = (roots or {}).get(place) or (_vault_root() if place == "vault" else _hai_root())
+    root = (roots or {}).get(place) or (_vault_root() if place == "vault" else _root())
     root = Path(root)
     if not root.is_dir():
         raise LocalError(f"the {place} root is not a directory")

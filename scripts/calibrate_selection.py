@@ -1,6 +1,6 @@
 """BM25-only calibration of the evidence selection's floor and strong bar (no model call).
 
-Run: .venv/bin/python scripts/calibrate_selection.py. Scores the HAI OS code and docs roots;
+Run: .venv/bin/python scripts/calibrate_selection.py. Scores the composition's code and docs roots;
 the private vault is not scored. Last run 2026-10-31 set LOCAL_FLOOR 2.0, LOCAL_STRONG 18.0.
 """
 from research.local import best_local_score
@@ -9,7 +9,7 @@ Q = [
  ("in", "how does the guest door check identity"),
  ("in", "where is the cockpit layout stored"),
  ("in", "how does git_sync decide to restart a unit"),
- ("in", "what does the hai-context proxy do with a request over the token cap"),
+ ("in", "what does the context proxy do with a request over the token cap"),
  ("in", "how does the research tool pick its sources"),
  ("in", "which port does the gateway listen on"),
  ("out", "latest llama.cpp Vulkan release"),

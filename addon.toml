@@ -16,7 +16,7 @@ tools = ["research", "research_private", "vault_find", "vault_read"]
 [install]
 script = "scripts/addon-install.sh"
 
-# The cockpit library's page for this addon: listed only while it is enabled (hai-os docs/addons.md, `[[pages]]`).
+# The cockpit library's page for this addon: listed only while it is enabled (pronis docs/addons.md, `[[pages]]`).
 [[pages]]
 id = "research"
 title = "Research"

@@ -9,7 +9,7 @@ engine's config as::
     modules = ["research.plugin"]
 
 The tool answers in one round trip and never blocks the turn. It asks
-hai-surface's gateway on :18700 to run `hai-research ask`; that gateway already
+surface's gateway on :18700 to run `pronis-research ask`; that gateway already
 owns the one-run-at-a-time slot and broadcasts the finished page to every
 attached body as an `a2ui.panel`, so nothing here re-implements either. Before
 paying for a web run it asks `verdict.decide`: a question the installed skill
@@ -20,7 +20,7 @@ time; the engine's model picks which. The owner's private vault is a second
 tool, `research_private`, so that each call is its own approval: it is
 `requires_confirmation`, and the engine's approval policy keeps it in its
 always-ask set, which neither the trust dial nor a remembered rule answers.
-It reaches hai-surface with the engine's own `gateway` token, because the
+It reaches surface with the engine's own `gateway` token, because the
 gateway refuses a vault run from any other principal but the cockpit's: the
 research lane's token reads untrusted web pages and must never start one.
 """
@@ -62,7 +62,7 @@ logger = logging.getLogger(__name__)
 # lane's — the first thing down that chain is `.fetch`, which needs trafilatura.
 # An ImportError here is not loud: `load_plugins` logs it and carries on, so the
 # tool would simply never appear and no turn would ever know why. The run itself
-# happens in hai-surface's process, which does have the whole library; what
+# happens in surface's process, which does have the whole library; what
 # crosses to this side is a question, a token and a socket. The three values
 # below are therefore restated rather than imported, and
 # `test_plugin.py::test_the_engine_side_constants_match_the_lane_they_mirror`
@@ -92,10 +92,10 @@ TOKEN_DIR = "~/.config/pronis/tokens"
 TOKEN_LEGACY = "~/.config/pronis/token"
 PRINCIPAL = "research"
 #: The engine's own principal, the only one besides the cockpit's that
-#: hai-surface lets start a vault run.
+#: surface lets start a vault run.
 VAULT_PRINCIPAL = "gateway"
 
-#: hai-surface's gateway (Spec 1), the only process that both runs the CLI and
+#: surface's gateway (Spec 1), the only process that both runs the CLI and
 #: can reach the open surfaces.
 DEFAULT_SURFACE = "ws://127.0.0.1:18700"
 #: Where `seed/install.sh` puts the library the verdict reads.
@@ -107,8 +107,8 @@ DEFAULT_AUDIT = DEFAULT_WIKI.parent / "verdicts.jsonl"
 HANDSHAKE_S = 15.0
 
 #: A run for someone else (a trusted `@jarvis` caller, a room bot) waits for its findings:
-#: hai-research's own CLI, `ask --no-save --no-critic --where web`, the lent run hai-context's
-#: guest door uses (D.107). Web only, nothing written, no critic (a cloud model); hai-os D.161.
+#: pronis-research's own CLI, `ask --no-save --no-critic --where web`, the lent run context's
+#: guest door uses (D.107). Web only, nothing written, no critic (a cloud model); pronis D.161.
 LENT_CLI_ENV = "PRONIS_RESEARCH_CLI"
 DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "pronis-research"
 #: A page took about two minutes on the owner's local models (2 pages, 4 min 20 s, 2026-11-25):
@@ -122,8 +122,8 @@ LENT_DROPPED_ENV = (
     "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE",
     "HAI_RESEARCH_MODEL", "PRONIS_RESEARCH_MODEL",
 )
-#: hai-context's "a local model on one of the owner's own boxes", the model the asker's own
-#: answer runs on (hai-texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
+#: context's "a local model on one of the owner's own boxes", the model the asker's own
+#: answer runs on (texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
 LENT_MODEL = "any-local"
 LENT_BUSY = "Another research is running for someone right now; answer without it."
 #: Said after every failed run: "try again later" alone made an agent start a second run.
@@ -267,7 +267,7 @@ def start_run(
     url: str = DEFAULT_SURFACE,
     timeout: float = HANDSHAKE_S,
 ) -> str:
-    """Hand the question to hai-surface and return once it says the run started."""
+    """Hand the question to surface and return once it says the run started."""
     from websockets.sync.client import connect  # openjarvis's own dependency
 
     try:
@@ -306,7 +306,7 @@ def start_run(
     except ResearchToolError:
         raise
     except Exception as exc:  # noqa: BLE001 - a dead surface is one message, not a traceback
-        raise ResearchToolError(f"hai-surface at {url} did not take the run: {exc}") from exc
+        raise ResearchToolError(f"surface at {url} did not take the run: {exc}") from exc
 
 
 @ToolRegistry.register("research")

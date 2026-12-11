@@ -390,7 +390,7 @@ class Scientist:
 
     def approval_command(self, name: str) -> str:
         root = self.library.root if self.library is not None else Path("<library>")
-        return f"hai-scientist --library {root} --approve {name}"
+        return f"pronis-scientist --library {root} --approve {name}"
 
     # -- the loop ---------------------------------------------------------------
 
@@ -421,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="hai-scientist",
+        prog="pronis-scientist",
         description="Scan this machine, find what it is missing, decide item by item.",
     )
     parser.add_argument("--workdir", type=Path, default=Path("var/scientist"))
