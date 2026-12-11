@@ -120,16 +120,16 @@ def team(tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     note(team_root, "Meetings/kickoff.md", "agenda")
     listing = tmp_path / "vaults.toml"
     listing.write_text(f'[vaults]\nteam = "{team_root}"\n')
-    monkeypatch.setenv("HAI_RESEARCH_VAULT", str(root))
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(listing))
+    monkeypatch.setenv("PRONIS_RESEARCH_VAULT", str(root))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(listing))
     return team_root
 
 
 def test_with_no_list_the_private_vault_is_the_only_one(
     tmp_path: Path, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("HAI_RESEARCH_VAULT", str(root))
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "absent.toml"))
+    monkeypatch.setenv("PRONIS_RESEARCH_VAULT", str(root))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "absent.toml"))
     assert local.vaults() == {"private": root}
     assert "vaults:" not in VaultFindTool().spec.description
 
@@ -227,8 +227,9 @@ def test_the_local_vault_root_is_read_from_the_box_config(tmp_path, monkeypatch)
     from research import local
     cfg = tmp_path / "vaults.toml"
     cfg.write_text('private = "/srv/notes"\n')
+    monkeypatch.delenv("PRONIS_RESEARCH_VAULT", raising=False)
     monkeypatch.delenv("HAI_RESEARCH_VAULT", raising=False)
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(cfg))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(cfg))
     assert str(local._vault_root()) == "/srv/notes"
-    monkeypatch.setenv("HAI_VAULTS_FILE", str(tmp_path / "none.toml"))
+    monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "none.toml"))
     assert str(local._vault_root()).endswith("/Documents/vault")

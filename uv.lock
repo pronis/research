@@ -996,7 +996,7 @@ wheels = [
 
 [[package]]
 name = "openjarvis"
-source = { directory = "../EvolveJarvis" }
+source = { directory = "../engine" }
 dependencies = [
     { name = "aiohttp" },
     { name = "click" },
@@ -1154,7 +1154,7 @@ requires-dist = [
 provides-extras = ["afm", "browser", "channel-discord", "channel-gmail", "channel-line", "channel-mastodon", "channel-messenger", "channel-nostr", "channel-reddit", "channel-rocketchat", "channel-slack", "channel-telegram", "channel-twilio", "channel-twitch", "channel-twitter", "channel-viber", "channel-xmpp", "channel-zulip", "dashboard", "desktop", "dev", "docs", "documents", "energy-all", "energy-amd", "energy-apple", "eval-sheets", "eval-wandb", "framework-comparison", "gpu-metrics", "inference-cloud", "inference-gemma", "inference-google", "inference-litellm", "inference-mlx", "inference-vllm", "learning-dspy", "learning-gepa", "media", "memory-bm25", "memory-colbert", "memory-faiss", "memory-pdf", "mining-pearl-cpu", "mining-pearl-vllm", "openhands", "orchestrator-training", "pdf", "sandbox-docker", "sandbox-wasm", "scheduler", "security-signing", "server", "speech", "speech-deepgram", "tools-search", "voice"]
 
 [package.metadata.requires-dev]
-desktop-native = [{ name = "openjarvis-rust", directory = "../EvolveJarvis/rust/crates/openjarvis-python" }]
+desktop-native = [{ name = "openjarvis-rust", directory = "../engine/rust/crates/openjarvis-python" }]
 dev = [{ name = "maturin", specifier = ">=1.12.6" }]
 
 [[package]]
@@ -1652,7 +1652,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "ddgs", specifier = ">=9.0" },
-    { name = "openjarvis", directory = "../EvolveJarvis" },
+    { name = "openjarvis", directory = "../engine" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
     { name = "trafilatura", specifier = ">=2.0" },

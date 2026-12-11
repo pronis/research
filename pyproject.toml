@@ -12,9 +12,9 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-# EvolveJarvis, now a sibling directory inside hai-os (hai-os RULES.md): KnowledgeStore.
+# engine, now a sibling directory inside hai-os (hai-os RULES.md): KnowledgeStore.
 # Was `../.wt/evolve` until 2026-09-08 — a stale worktree snapshot, not the live tree.
-openjarvis = { path = "../EvolveJarvis" }
+openjarvis = { path = "../engine" }
 
 [project.optional-dependencies]
 dev = [
@@ -23,8 +23,8 @@ dev = [
 ]
 
 [project.scripts]
-hai-changes = "research.hai_changes:main"
-pronis-changes = "research.hai_changes:main"
+hai-changes = "research.changes:main"
+pronis-changes = "research.changes:main"
 hai-inventory = "research.scientist.inventory:main"
 pronis-inventory = "research.scientist.inventory:main"
 hai-gaps = "research.scientist.gaps:main"

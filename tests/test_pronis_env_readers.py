@@ -81,5 +81,18 @@ def test_a_lent_run_drops_the_new_names_too(only_new, monkeypatch):
     plugin.run_lent(["x"], 1.0)
     assert not [k for k in captured if k.endswith("RESEARCH_ESCALATE")]
     assert env("HAI_RESEARCH_MODEL") == "cloud:x"  # the test's own process is untouched
-    assert "PRONIS_RESEARCH_MODEL" not in captured
-    assert captured["HAI_RESEARCH_MODEL"] == "any-local"
+    assert captured["PRONIS_RESEARCH_MODEL"] == "any-local"  # the name the child reads first
+
+
+def test_a_lent_run_drops_the_old_model_name_too(monkeypatch):
+    # an older child reads only HAI_RESEARCH_MODEL, so the parent's must not reach it
+    monkeypatch.setenv("HAI_RESEARCH_MODEL", "cloud:x")
+    captured = {}
+
+    def fake_run(argv, **kw):
+        captured.update(kw["env"])
+        return subprocess.CompletedProcess(argv, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(plugin.subprocess, "run", fake_run)
+    plugin.run_lent(["x"], 1.0)
+    assert "HAI_RESEARCH_MODEL" not in captured

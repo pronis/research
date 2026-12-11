@@ -78,7 +78,7 @@ OPEN_PLACES = ("web", "code", "docs")
 #: `synth.SELECTIONS`' names: how a run picks its places and stops reading one.
 SELECTIONS = ("fixed", "evidence")
 #: `synth.SELECTION_ENV` and `synth.DEFAULT_SELECTION`.
-SELECTION_ENV = "HAI_RESEARCH_SELECTION"
+SELECTION_ENV = "PRONIS_RESEARCH_SELECTION"
 DEFAULT_SELECTION = "evidence"
 #: `synth.DEPTHS`: one pass per place, or the web read once per angle of the question.
 DEPTHS = ("normal", "extended")
@@ -88,8 +88,8 @@ VAULT = "vault"
 DEFAULT_WIKI = Path(__file__).resolve().parents[2] / "var" / "review" / "wiki"
 #: `synth.token_path`'s pair: this lane's own principal, and the pre-migration
 #: shared file behind it.
-TOKEN_DIR = "~/.config/hai/tokens"
-TOKEN_LEGACY = "~/.config/hai/token"
+TOKEN_DIR = "~/.config/pronis/tokens"
+TOKEN_LEGACY = "~/.config/pronis/token"
 PRINCIPAL = "research"
 #: The engine's own principal, the only one besides the cockpit's that
 #: hai-surface lets start a vault run.
@@ -109,8 +109,8 @@ HANDSHAKE_S = 15.0
 #: A run for someone else (a trusted `@jarvis` caller, a room bot) waits for its findings:
 #: hai-research's own CLI, `ask --no-save --no-critic --where web`, the lent run hai-context's
 #: guest door uses (D.107). Web only, nothing written, no critic (a cloud model); hai-os D.161.
-LENT_CLI_ENV = "HAI_RESEARCH_CLI"
-DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "hai-research"
+LENT_CLI_ENV = "PRONIS_RESEARCH_CLI"
+DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "pronis-research"
 #: A page took about two minutes on the owner's local models (2 pages, 4 min 20 s, 2026-11-25):
 #: 3 pages fit a normal run's 600 s; extended reads up to four angles of 3 pages each.
 LENT_TIMEOUT_S = {"normal": 600.0, "extended": 1800.0}
@@ -119,7 +119,8 @@ LENT_MAX_CLAIMS = 20
 #: Cleared for a lent run: no step escalates to a cloud model whatever the owner's lane uses.
 #: `PRONIS_RESEARCH_MODEL` too: the new name is read first, so it would outvote the lent model.
 LENT_DROPPED_ENV = (
-    "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE", "PRONIS_RESEARCH_MODEL",
+    "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE",
+    "HAI_RESEARCH_MODEL", "PRONIS_RESEARCH_MODEL",
 )
 #: hai-context's "a local model on one of the owner's own boxes", the model the asker's own
 #: answer runs on (hai-texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
@@ -140,7 +141,7 @@ def lent_argv(question: str, depth: str) -> list[str]:
 def run_lent(argv: list[str], timeout: float) -> str:
     """The CLI's stdout; it prints one JSON object, `{"error": ...}` on failure."""
     env = {k: v for k, v in os.environ.items() if k not in LENT_DROPPED_ENV}
-    env["HAI_RESEARCH_MODEL"] = LENT_MODEL
+    env["PRONIS_RESEARCH_MODEL"] = LENT_MODEL
     done = subprocess.run(
         argv, capture_output=True, text=True, timeout=timeout, env=env, check=False
     )

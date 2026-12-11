@@ -271,7 +271,7 @@ def test_ask_records_the_run_for_the_ledger_even_when_it_fails(tmp_path, monkeyp
     """A `running` line, then `failed` under the same id, naming the job that started it."""
     import research.cli as cli
 
-    monkeypatch.setenv("HAI_RUN_PARENT", "prospect-1")
+    monkeypatch.setenv("PRONIS_RUN_PARENT", "prospect-1")
     with pytest.raises(ValueError):
         cmd_ask(Wiki(tmp_path / "wiki"), "   ")
     rows = [json.loads(line) for line in cli.RUNS.read_text().splitlines()]
@@ -412,7 +412,7 @@ def test_asked_by_takes_only_owner():
 
 
 def test_each_run_is_its_own_task_for_the_cloud_caps(tmp_path, monkeypatch):
-    """Every run sent `x-hai-task: research`, so hai-context's per-task cap summed every
+    """Every run sent `x-pronis-task: research`, so hai-context's per-task cap summed every
     research call ever made and refused the model estimate's at $0.41 of $0.50 (2026-11-23)."""
     import research.cli as cli
     from research import synth

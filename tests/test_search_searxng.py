@@ -99,6 +99,7 @@ def test_a_non_http_url_is_not_requested(ddgs):
 
 def test_unset_url_is_ddgs_only(monkeypatch, ddgs):
     monkeypatch.delenv(search.SEARXNG_URL_ENV, raising=False)
+    monkeypatch.delenv("HAI_RESEARCH_SEARXNG_URL", raising=False)
     assert [r.url for r in _search(None)] == ["http://ddgs.test/z"]
 
 

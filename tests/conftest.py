@@ -40,7 +40,7 @@ def research_runs_elsewhere(tmp_path, monkeypatch):
 def runs_read_no_real_place(monkeypatch):
     """`evidence` with no `where` ranks the real code and docs trees; a test that is not
     about selection runs `fixed`, and a selection test names its selection itself."""
-    monkeypatch.setenv("HAI_RESEARCH_SELECTION", "fixed")
+    monkeypatch.setenv("PRONIS_RESEARCH_SELECTION", "fixed")
 
 
 @pytest.fixture(autouse=True)
