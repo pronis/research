@@ -446,6 +446,8 @@ def proxy_chat(
     # Under the lane's own headers: the environment adds a login, it cannot swap
     # the token, the audience or the escalation. Case-folded, as HTTP names are.
     taken = {name.lower() for name in fixed}
+    # Both spellings: a context older than the rename reads `x-hai-*` too.
+    taken |= {name.replace("x-pronis-", "x-hai-") for name in taken}
     extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}

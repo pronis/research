@@ -154,6 +154,8 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
         json.dumps({
             "X-Guest-Login": "g-1", "authorization": "Bearer stolen",
             "content-type": "text/plain", "X-PRONIS-AUDIENCE": "owner",
+            # A context older than the rename still reads this spelling, so it never rides along.
+            "X-HAI-Audience": "owner",
         }),
     )
     with make_server(ProxyHandler) as base_url:
@@ -163,6 +165,7 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
     assert sent["authorization"] == "Bearer local-secret"
     assert sent["content-type"] == "application/json"
     assert sent["x-pronis-audience"] == "trusted"
+    assert "x-hai-audience" not in sent
 
 
 @pytest.mark.parametrize(

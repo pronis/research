@@ -14,6 +14,8 @@ ALLOWED = {
     "PROGRESS.md": "the progress log: history",
     "src/research/learn.py": "the `hai:` key of skills already drafted on boxes",
     "src/research/plugin.py": "LENT_DROPPED_ENV keeps both spellings (a strip list never narrows)",
+    "src/research/synth.py": "its header guard drops both spellings (a refusing check)",
+    "tests/test_synth.py": "sends the old spelling to show the guard drops it",
     "tests/test_pronis_env_readers.py": "sends the old spelling to show a lent run drops it",
     "src/research/local.py": "`.hai-shared`, the live Syncthing folder, stays until its own step",
 }
