@@ -223,12 +223,12 @@ def test_a_broken_cardless_list_skips_no_card(pinned: Path) -> None:
 
 
 def test_the_local_vault_root_is_read_from_the_box_config(tmp_path, monkeypatch):
-    # hai-os D.179: the vault path is never named in a tracked file.
+    # pronis D.179: the vault path is never named in a tracked file.
     from research import local
     cfg = tmp_path / "vaults.toml"
     cfg.write_text('private = "/srv/notes"\n')
     monkeypatch.delenv("PRONIS_RESEARCH_VAULT", raising=False)
-    monkeypatch.delenv("HAI_RESEARCH_VAULT", raising=False)
+    monkeypatch.delenv("PRONIS_RESEARCH_VAULT", raising=False)
     monkeypatch.setenv("PRONIS_VAULTS_FILE", str(cfg))
     assert str(local._vault_root()) == "/srv/notes"
     monkeypatch.setenv("PRONIS_VAULTS_FILE", str(tmp_path / "none.toml"))

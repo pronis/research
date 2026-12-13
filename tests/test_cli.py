@@ -1,4 +1,4 @@
-"""``hai-research`` the CLI: the JSON shapes hai-surface's gateway parses off
+"""``pronis-research`` the CLI: the JSON shapes surface's gateway parses off
 stdout, and the ``{"error": ...}``/exit-1 contract on any failure.
 
 Nothing here reaches the live web or a real model — same fake HTTP server and
@@ -246,7 +246,7 @@ def test_main_rejects_an_over_long_question_before_touching_the_wiki(tmp_path, c
 
 
 def test_main_takes_the_argv_the_gateway_builds_and_refuses_too_many_sources(tmp_path, capsys):
-    # hai-surface sends `ask --max-sources N -- <question>`, so a question
+    # surface sends `ask --max-sources N -- <question>`, so a question
     # starting with a dash is still the question, never an option.
     rc = main(["ask", "--max-sources", "13", "--wiki", str(tmp_path / "wiki"), "--", "-x why"])
 
@@ -259,7 +259,7 @@ def test_wiki_defaults_from_this_files_own_path_not_the_working_directory():
 
     assert DEFAULT_WIKI == REPO_ROOT / "var" / "review" / "wiki"
     # REPO_ROOT is this repo and not whatever directory the gateway spawned us
-    # from: the gateway runs out of hai-surface, so a cwd-relative default would
+    # from: the gateway runs out of surface, so a cwd-relative default would
     # write the wiki into a sibling lane's checkout.
     assert (REPO_ROOT / "pyproject.toml").is_file()
     # The wiki sits *inside* a review root, which is what lets `ReviewDir`
@@ -412,7 +412,7 @@ def test_asked_by_takes_only_owner():
 
 
 def test_each_run_is_its_own_task_for_the_cloud_caps(tmp_path, monkeypatch):
-    """Every run sent `x-pronis-task: research`, so hai-context's per-task cap summed every
+    """Every run sent `x-pronis-task: research`, so context's per-task cap summed every
     research call ever made and refused the model estimate's at $0.41 of $0.50 (2026-11-23)."""
     import research.cli as cli
     from research import synth

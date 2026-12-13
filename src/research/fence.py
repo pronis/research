@@ -1,6 +1,6 @@
-"""The egress fence for the web requests hai-research opens itself.
+"""The egress fence for the web requests pronis-research opens itself.
 
-Model calls from this repo go to the context proxy on :18701, and hai-context
+Model calls from this repo go to the context proxy on :18701, and context
 fences them: provenance filter, spend cap, `redact_secrets`, ledger descriptor.
 The search query and the page fetch never pass through that proxy, so nothing
 fenced them at all — and a query the model composed out of the vault or a
@@ -8,16 +8,16 @@ transcript is content, which left this box verbatim. The query reaches ddgs and
 the owner's SearXNG (loopback, but it forwards the query to public engines) only
 after `redact_outbound`, whichever answers.
 
-`PATTERNS` below is a **copy** of `hai_context.egress.PATTERNS`, which stays the
+`PATTERNS` below is a **copy** of `context.egress.PATTERNS`, which stays the
 source of truth: fix or add a pattern there first, then mirror it here. It is
 copied rather than imported because RULES.md has lanes integrate over the
-contracts at runtime, never over imports across lane dirs, and hai-context
+contracts at runtime, never over imports across lane dirs, and context
 exposes no runtime contract for redacting a string (`/v1/cloud/egress` is a
 read-only stream). `tests/test_fence.py` fails when the two copies drift.
 
 This is the redaction half of the fence only. These requests still carry no
 spend cap and leave no ledger row: recording one would need a write endpoint
-hai-context does not have.
+context does not have.
 """
 
 from __future__ import annotations

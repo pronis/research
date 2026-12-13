@@ -20,7 +20,7 @@ def skill_item(**over) -> pl.PlanItem:
         "does": "reloads disk state before acting on it",
         "why_this_user": "because",
         "evidence": ("repos_in_language=2/5 (Python)", "load_bearing=4"),
-        "install": "hai-scientist --approve load-state",
+        "install": "pronis-scientist --approve load-state",
         "undo": "rm -rf .claude/skills/load-state",
         "provenance": pl.PROVENANCE_OWNER,
     }
@@ -126,7 +126,7 @@ def test_render_plan_toml_round_trips_through_the_real_parser(tmp_path):
     assert parsed["plan"]["name"] == "adopt-load-state"
     assert parsed["plan"]["repeats"] == 3
     assert parsed["plan"]["taskset"] == str(tmp_path / "taskset.json")
-    # `control` is first, so hai-os's `load_plan` twins it for the noise floor —
+    # `control` is first, so pronis's `load_plan` twins it for the noise floor —
     # never the treatment lane, which is the one under test.
     assert list(parsed["variants"]) == ["control", "with-load-state"]
     assert parsed["variants"]["control"] == {"model": "claude-sonnet-5"}

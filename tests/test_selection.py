@@ -180,7 +180,7 @@ def test_an_omitted_where_reads_the_default(tmp_path, scores):
 
 def test_evidence_with_no_where_weighs_the_local_places_too(tmp_path, scores):
     # Live 2026-10-31: evidence with no `where` read the web only, so a question
-    # about HAI OS was answered from hotel check-in pages.
+    # about pronis was answered from hotel check-in pages.
     scores.update(code=10.0, docs=5.0)
     result, _ = ask(tmp_path)
     assert result.where == ["web", "code", "docs"] and result.skipped == {}

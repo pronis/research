@@ -54,7 +54,7 @@ def _http_backend(base_url):
 def test_web_search_wraps_results_and_stamps_external(make_server):
     with make_server(SearchHandler) as base_url:
         results = web_search(
-            "hai os fabric",
+            "pronis fabric",
             limiter=RateLimiter(0),
             search_fn=_http_backend(base_url),
         )

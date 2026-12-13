@@ -1,1 +1,1 @@
-"""HAI OS research stack: local search + read (Fabric Spec 5, Stage 1)."""
+"""The research stack: local search + read (Fabric Spec 5, Stage 1)."""

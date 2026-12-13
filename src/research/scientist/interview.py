@@ -19,7 +19,7 @@ rather than asking in the abstract. An inventory/gaps pair that differs
 changes the rendered question text — that is the whole point of priming, and
 `tests/test_interview.py` proves it rather than asserting it.
 
-Foreground only, never a background job: `hai-os/background/trust.py` caps
+Foreground only, never a background job: `pronis/background/trust.py` caps
 `max_proactive_items` at 1 for every trust dial as a hard invariant, and an
 interview is a multi-turn, human-present exchange that invariant has no room
 to express — it must never be spread across ticks, so this module takes its
@@ -238,7 +238,7 @@ def write_record(brief: IntentBrief, json_path: Path, md_path: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
-    parser = argparse.ArgumentParser(prog="hai-interview")
+    parser = argparse.ArgumentParser(prog="pronis-interview")
     parser.add_argument("--inventory", type=Path, default=None)
     parser.add_argument("--gaps", type=Path, default=None)
     parser.add_argument("--json-out", default="var/intent.json", type=Path)

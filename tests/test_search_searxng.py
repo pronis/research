@@ -55,7 +55,7 @@ def ddgs(monkeypatch):
     return queries
 
 
-def _search(base_url, query="hai os", **kw):
+def _search(base_url, query="pronis", **kw):
     return web_search(query, limiter=RateLimiter(0), searxng_url=base_url, **kw)
 
 
@@ -68,7 +68,7 @@ def test_searxng_results_have_the_ddgs_shape_and_external_taint(make_server, ddg
         ("Second", "http://example.test/b", "beta"),
     ]
     assert all(r.taint == TAINT for r in results)
-    assert seen == [{"q": ["hai os"], "format": ["json"]}]
+    assert seen == [{"q": ["pronis"], "format": ["json"]}]
     assert ddgs == []
 
 
@@ -86,7 +86,7 @@ def test_falls_back_to_ddgs(make_server, ddgs, handler):
     with make_server(handler) as url:
         results = _search(url, timeout=1)
     assert [r.url for r in results] == ["http://ddgs.test/z"]
-    assert ddgs == ["hai os"]
+    assert ddgs == ["pronis"]
 
 
 def test_falls_back_when_nothing_listens(ddgs):
@@ -99,7 +99,7 @@ def test_a_non_http_url_is_not_requested(ddgs):
 
 def test_unset_url_is_ddgs_only(monkeypatch, ddgs):
     monkeypatch.delenv(search.SEARXNG_URL_ENV, raising=False)
-    monkeypatch.delenv("HAI_RESEARCH_SEARXNG_URL", raising=False)
+    monkeypatch.delenv("PRONIS_RESEARCH_SEARXNG_URL", raising=False)
     assert [r.url for r in _search(None)] == ["http://ddgs.test/z"]
 
 

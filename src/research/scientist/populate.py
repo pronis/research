@@ -115,7 +115,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from .plan import Ledger
 
-    parser = argparse.ArgumentParser(prog="hai-populate")
+    parser = argparse.ArgumentParser(prog="pronis-populate")
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--ledger", type=Path, required=True)
     parser.add_argument("--library", type=Path, required=True)

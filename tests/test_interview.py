@@ -21,7 +21,7 @@ INVENTORY_WITH_SKILLS_AND_REPOS = {
         {"kind": "skill", "name": "grilling", "source": "x", "detail": {}},
         {
             "kind": "git_repo",
-            "name": "hai-research",
+            "name": "pronis-research",
             "source": "x",
             "detail": {"primary_language": "Python"},
         },

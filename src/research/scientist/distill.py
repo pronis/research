@@ -19,13 +19,13 @@ research-stack pass reaches it: through `synth.proxy_chat`, the mockable seam
 behind the context proxy (`:18701`), never directly — tests inject a fake
 `ChatFn` and never touch a socket.
 
-The reader of this record is hai-os `background/dispatch.py`: it folds the
+The reader of this record is pronis `background/dispatch.py`: it folds the
 rendered triple (``render_for_task``) into the same ``name: "task"`` message
-the skill and task text already share, so hai-context's policy (`pinned`, 10% budget, never
+the skill and task text already share, so context's policy (`pinned`, 10% budget, never
 evicted) picks it up for free. Nothing here decides *when* that write-back
 happens — no first-boot trigger, no hook into `scientist/__main__.py`'s
-automatic phase list. This module is invoked on its own (``hai-distill``,
-alongside `hai-interview`, `hai-plan`, `hai-bench-bridge` in the same
+automatic phase list. This module is invoked on its own (``pronis-distill``,
+alongside `pronis-interview`, `pronis-plan`, `pronis-bench-bridge` in the same
 scientist CLI family) until the owner decides where in setup it fires.
 """
 
@@ -125,7 +125,7 @@ def distill(brief: IntentBrief, *, chat: ChatFn = proxy_chat) -> Triple:
 
 
 def render_for_task(triple: Triple) -> str:
-    """The triple as hai-os `background/dispatch.py` folds it into the pinned task message."""
+    """The triple as pronis `background/dispatch.py` folds it into the pinned task message."""
     return f"{triple.name}: {triple.description}\n\n{triple.body}"
 
 
@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     parser = argparse.ArgumentParser(
-        prog="hai-distill",
+        prog="pronis-distill",
         description="Stage B: compress an intent brief into a Skill-shaped name/description/body.",
     )
     parser.add_argument("--intent", type=Path, required=True, help="S2's intent.json")

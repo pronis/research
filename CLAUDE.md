@@ -1,4 +1,4 @@
-# hai-research
+# pronis-research
 
 The research lane and its engine plugin. The composition's own rules are in `../CLAUDE.md`, including the two that govern any plugin file.
 

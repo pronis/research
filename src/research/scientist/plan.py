@@ -393,7 +393,7 @@ def main(argv: list[str] | None = None) -> int:
     """Write the plan out for the owner to read. Never installs, never accepts."""
     import argparse
 
-    parser = argparse.ArgumentParser(prog="hai-plan")
+    parser = argparse.ArgumentParser(prog="pronis-plan")
     parser.add_argument("--intent", type=Path, default=None)
     parser.add_argument("--gaps", type=Path, default=None)
     parser.add_argument("--ledger", type=Path, default=Path("var/plan-ledger.json"))
