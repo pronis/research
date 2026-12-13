@@ -17,7 +17,8 @@ ALLOWED = {
     "src/research/synth.py": "its header guard drops both spellings (a refusing check)",
     "tests/test_synth.py": "sends the old spelling to show the guard drops it",
     "tests/test_pronis_env_readers.py": "sends the old spelling to show a lent run drops it",
-    "src/research/local.py": "`.hai-shared`, the live Syncthing folder, stays until its own step",
+    "src/research/local.py": "`.hai-shared` stays in the skip list for a box not yet moved",
+    "tests/test_local.py": "tests that the skip list holds both names of the shared folder",
 }
 
 

@@ -197,6 +197,14 @@ def test_readable_refuses_a_symlink_out_of_the_root(tmp_path):
     assert local._readable(root / "l.md", root, frozenset()) is None
 
 
+@pytest.mark.parametrize("folder", [".pronis-shared", ".hai-shared"])
+def test_the_shared_folder_is_never_read_under_either_name(tmp_path, folder):
+    _write(tmp_path / folder / "stores" / "a.md", "x")
+    _write(tmp_path / "docs" / "a.md", "x")
+    assert local._readable(tmp_path / folder / "stores" / "a.md", tmp_path, frozenset()) is None
+    assert local._readable(tmp_path / "docs" / "a.md", tmp_path, frozenset()) is not None
+
+
 def test_big_files_are_skipped(tmp_path):
     _write(tmp_path / "memoryfield" / "pages" / "big.md", "zebrafish " * 200_000)
     assert local.read_local("docs", QUESTION, max_sources=3, roots={"docs": tmp_path}) == []

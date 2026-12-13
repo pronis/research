@@ -48,8 +48,9 @@ SHORT_STOPWORDS = frozenset(
     "use via per one".split()
 )
 SOURCE_SUFFIXES = ("py", "ts", "tsx", "js", "rs", "sh", "toml")
-# Directory names never read, in any place (compared lowercase).
-SKIP_DIRS = frozenset({".venv", "node_modules", ".git", "var", ".hai-shared"})
+# Directory names never read, in any place (compared lowercase). Both names of the shared
+# folder: a box that has not run the move still has the old one, and a skip list never narrows.
+SKIP_DIRS = frozenset({".venv", "node_modules", ".git", "var", ".pronis-shared", ".hai-shared"})
 # Never read from the vault, whatever matches.
 VAULT_SKIP_DIRS = frozenset({"data mining", ".obsidian", ".trash", ".git"})
 # Docs covers the memoryfield; code must not return its pages as source.
