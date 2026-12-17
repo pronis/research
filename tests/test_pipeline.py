@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import time
+from contextlib import suppress
 from functools import partial
 from http.server import BaseHTTPRequestHandler
 
@@ -429,3 +430,38 @@ def test_a_critic_run_searches_for_three_times_the_pages_it_reads_up_to_twenty()
                 search_kwargs={"search_fn": search_fn, "limiter": RateLimiter(0)},
             )
     assert asked == [9, 20]
+
+
+class LabelledModel(BaseHTTPRequestHandler):
+    """A model that keeps the private label each call carried."""
+
+    labels: list[str | None] = []
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).labels.append(self.headers.get("x-pronis-taint"))
+        reply = PRESENTED if body["messages"][0]["content"] == PRESENT_PROMPT else STEP_1
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps({"choices": [{"message": {"content": reply}}]}).encode())
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_run_over_the_owners_notes_labels_every_call_and_a_web_run_after_it_none(
+    make_server, tmp_path
+):
+    """Context reads the label to keep the notes off a friend's computer."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    (vault / "lint.md").write_text(f"{QUESTION}\n\nRuff and isort sort imports.\n")
+    LabelledModel.labels = []
+    with make_server(LabelledModel) as model, make_server(WebHandler) as base_url:
+        chat = partial(proxy_chat, base_url=model, token="t")
+        with suppress(SynthError):  # what the notes say is not the point; what was sent is
+            research(QUESTION, where=["vault"], local_roots={"vault": vault}, chat=chat)
+        private, LabelledModel.labels = LabelledModel.labels, []
+        run(base_url, Wiki(tmp_path / "review"), chat=chat)
+    assert private and set(private) == {"user_private"}
+    assert LabelledModel.labels and set(LabelledModel.labels) == {None}

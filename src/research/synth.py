@@ -370,6 +370,10 @@ TASK_HEADER = "x-pronis-task"
 #: The task this run's calls are charged to: context caps cloud spend per task, so
 #: `cmd_ask` names each run apart; a call outside a run is the lane's own.
 RUN_TASK: ContextVar[str] = ContextVar("RUN_TASK", default=SYNTH_KIND)
+#: What a run that reads the owner's own notes tells context about its calls: context then sends
+#: them to a friend's computer only where the Sharing panel allows it. Set by every run.
+TAINT_HEADER = "x-pronis-taint"
+RUN_PRIVATE: ContextVar[bool] = ContextVar("RUN_PRIVATE", default=False)
 #: Where the proxy is, and extra request headers as a JSON object, both read when
 #: called: a run lent to a guest points at the guest door with the guest's login.
 PROXY_ENV = "PRONIS_RESEARCH_PROXY"
@@ -442,6 +446,7 @@ def proxy_chat(
         AUDIENCE_HEADER: SYNTH_AUDIENCE,
         KIND_HEADER: SYNTH_KIND,
         TASK_HEADER: RUN_TASK.get(),
+        **({TAINT_HEADER: "user_private"} if RUN_PRIVATE.get() else {}),
     }
     # Under the lane's own headers: the environment adds a login, it cannot swap
     # the token, the audience or the escalation. Case-folded, as HTTP names are.
@@ -1168,6 +1173,7 @@ def research(
             f"{ESCALATE_ENV} sends a run's calls to a cloud model, so only the web may be read "
             f"(use where=web), got {run_places}"
         )
+    RUN_PRIVATE.set("vault" in run_places)
     angles: list[str] = []
     if depth == EXTENDED and WEB in run_places:
         progress("Splitting the question into angles")
