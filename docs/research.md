@@ -12,7 +12,7 @@ Ask your assistant a question that needs sources, for example "what are the curr
 
 Every claim on the page carries its source link, the date it was read, and a grade: quoted, when the exact words were found in the source; paraphrased, when only the link is known; or inferred. A claim the model offered without a source is not kept as a claim and appears under open questions marked UNVERIFIED. Two sources that disagree are both kept and the disagreement is written down.
 
-The private tools are the careful part. Each `research_private` and `vault_read` call shows you an approval card, and nothing is read until you approve it in the cockpit. That rule cannot be turned into a standing permission. `vault_find` shows names and dates but never the text of a note. The folders `Data Mining`, `.obsidian` and `.trash` are never read.
+The private tools are the careful part. Each `research_private` and `vault_read` call shows you an approval card, and nothing is read until you approve it in the cockpit. That rule cannot be turned into a standing permission. `vault_find` shows names and dates, plus two kinds of text without asking: your `Vault Map.md`, and the one-line `description:` at the top of each main folder's own note. No other text of a note is shown. The folders `Data Mining`, `.obsidian` and `.trash` are never read.
 
 ## What it stores and where it stays
 
