@@ -644,7 +644,7 @@ def _pick_vault(roots: dict[str, Path] | None, params: dict) -> tuple[Path, str]
 
 @ToolRegistry.register("vault_find")
 class VaultFindTool(BaseTool):
-    """Note names in the owner's vaults; never a note's text but a vault's own map and its folder notes' descriptions."""
+    """Note names in the owner's vaults; of their text, only the map and folder descriptions."""
 
     tool_id = "vault_find"
 
@@ -662,7 +662,8 @@ class VaultFindTool(BaseTool):
                 " description its own folder note gives: start there to learn where things"
                 " live. With words, it lists matching note names and when each last changed;"
                 " with inside=true, the notes whose text holds the words. Beyond the map and"
-                " those descriptions it never shows a note's text: open one with vault_read." + _vaults_line(self._roots)
+                " those descriptions it never shows a note's text: open one with vault_read."
+                + _vaults_line(self._roots)
             ),
             parameters={
                 "type": "object",
