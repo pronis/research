@@ -1,7 +1,8 @@
 """Talk's quick look into the owner's private vault: names first, one note on approval.
 
 `find` lists notes by name (path and last change) and never opens one, except the
-vault's own map (`Vault Map.md`) when asked for an overview; with `inside` it lists the
+vault's own map (`Vault Map.md`) and each top folder's `description:` from its folder note
+(`Folder/Folder.md`) when asked for an overview; with `inside` it lists the
 notes whose text holds the words, still by name only. `read` returns one note's text,
 and the engine asks the owner before every call to it (`ALWAYS_ASK`). Both refuse what
 `local._readable` refuses: Data Mining, .obsidian, .trash, a link out of the vault.
@@ -17,9 +18,14 @@ from datetime import datetime
 from pathlib import Path
 
 from .local import SKIP_DIRS, VAULT_SKIP_DIRS, _readable, keywords, rg_counts
+from .skills import LibraryError, split_frontmatter
 
 MAP_NOTE = "Vault Map.md"
 MAP_CHARS = 4000
+#: How much of a folder note's `description:` the overview shows beside the folder.
+FOLDER_NOTE_CHARS = 240
+#: How many of a top folder's own folders the overview names.
+SUBFOLDERS_SHOWN = 8
 LIST_DEFAULT = 15
 LIST_MAX = 40
 READ_CHARS = 6000
@@ -72,6 +78,26 @@ def _missing(root: Path) -> str | None:
     return "No private vault on this box: nothing can be looked up in the owner's notes here."
 
 
+def _holds(folder: Path, root: Path) -> str:
+    """What the folder's own note (`Folder/Folder.md`) says it holds, from its `description:`.
+
+    The vault's convention puts a folder's purpose there, so this is the map of where things
+    live, kept by whoever keeps the folder; the note's body is never shown.
+    """
+    path = _readable(folder / f"{folder.name}{NOTE_SUFFIX}", root, VAULT_SKIP_DIRS)
+    if not path:
+        return ""
+    try:
+        front, _ = split_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+    except LibraryError:
+        return ""
+    said = front.get("description") if isinstance(front, dict) else None
+    if not isinstance(said, str) or not said.strip():
+        return ""
+    said = " ".join(said.split())
+    return said if len(said) <= FOLDER_NOTE_CHARS else said[: FOLDER_NOTE_CHARS - 1] + "…"
+
+
 def overview(root: Path) -> str:
     """The vault's own map, then its top folders with how many notes each holds."""
     if gone := _missing(root):
@@ -84,10 +110,24 @@ def overview(root: Path) -> str:
             lines.append(f"(map cut at {MAP_CHARS} characters)")
     else:
         lines.append(f"The vault has no {MAP_NOTE}.")
-    lines.append("Top folders (notes inside, all levels):")
+    lines.append(
+        "Top folders (notes inside, all levels), then what the folder's own note says it holds:"
+    )
     for entry in sorted(root.iterdir(), key=lambda p: p.name.lower()):
         if entry.is_dir() and not entry.is_symlink() and not _skipped(entry.name):
-            lines.append(f"- {entry.name}/: {len(_notes(entry, root))} notes")
+            line = f"- {entry.name}/: {len(_notes(entry, root))} notes"
+            try:
+                subs = sorted((d.name for d in entry.iterdir() if d.is_dir()
+                               and not d.is_symlink() and not _skipped(d.name)), key=str.lower)
+            except OSError:  # one unreadable folder must not cost the whole map
+                subs = []
+            if subs:
+                line += f"; folders inside: {', '.join(subs[:SUBFOLDERS_SHOWN])}"
+            if len(subs) > SUBFOLDERS_SHOWN:
+                line += f" and {len(subs) - SUBFOLDERS_SHOWN} more"
+            if holds := _holds(entry, root):
+                line += f". {holds}"
+            lines.append(line)
     loose = [p for p in root.glob(f"*{NOTE_SUFFIX}") if _readable(p, root, VAULT_SKIP_DIRS)]
     lines.append(f"- (top level): {len(loose)} notes")
     lines.append("Call vault_find with words or a folder to list note names.")

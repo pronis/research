@@ -45,6 +45,38 @@ def test_the_overview_is_the_map_and_the_folders_with_counts(root: Path) -> None
     assert "Data Mining" not in text and ".obsidian" not in text
 
 
+def test_the_overview_says_what_each_folder_holds_from_its_own_note(root: Path) -> None:
+    note(root, "Prospects/Prospects.md",
+         '---\npublish: false\ndescription: "Events found each week, in Events/."\n---\nbody text')
+    note(root, "Prospects/Events/Events found 2026-12-14.md", "| table |")
+    note(root, "Work/Work.md", "---\ndescription: [not, a, string]\n---\n")
+    note(root, "Daily Journal/Daily Journal.md", "---\ndescription: " + "x" * 500 + "\n---\n")
+    text = vault.find(root)
+    prospects = "- Prospects/: 2 notes; folders inside: Events. Events found each week, in Events/."
+    assert prospects in text
+    assert "body text" not in text and "| table |" not in text
+    # A description that is not text is left out.
+    assert "- Work/: 2 notes; folders inside: Company\n" in text
+    journal = next(line for line in text.splitlines() if line.startswith("- Daily Journal/"))
+    assert len(journal) < vault.FOLDER_NOTE_CHARS + 40 and journal.endswith("…")
+
+
+def test_a_folder_that_cannot_be_listed_still_gives_the_overview(root: Path) -> None:
+    locked = root / "Locked"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        text = vault.find(root)
+    finally:
+        locked.chmod(0o755)
+    assert "- Locked/: 0 notes\n" in text and "- Work/: 1 notes" in text
+
+
+def test_a_broken_folder_note_header_still_gives_the_overview(root: Path) -> None:
+    note(root, "Work/Work.md", "---\ndescription: [unclosed\n")
+    assert "- Work/: 2 notes; folders inside: Company\n" in vault.find(root)
+
+
 def test_a_name_search_lists_names_best_match_then_newest_never_a_skipped_one(root: Path) -> None:
     text = vault.find(root, "journal")
     lines = [line for line in text.splitlines() if line.startswith("- ")]
