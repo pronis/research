@@ -116,8 +116,11 @@ def overview(root: Path) -> str:
     for entry in sorted(root.iterdir(), key=lambda p: p.name.lower()):
         if entry.is_dir() and not entry.is_symlink() and not _skipped(entry.name):
             line = f"- {entry.name}/: {len(_notes(entry, root))} notes"
-            subs = sorted((d.name for d in entry.iterdir() if d.is_dir()
-                           and not d.is_symlink() and not _skipped(d.name)), key=str.lower)
+            try:
+                subs = sorted((d.name for d in entry.iterdir() if d.is_dir()
+                               and not d.is_symlink() and not _skipped(d.name)), key=str.lower)
+            except OSError:  # one unreadable folder must not cost the whole map
+                subs = []
             if subs:
                 line += f"; folders inside: {', '.join(subs[:SUBFOLDERS_SHOWN])}"
             if len(subs) > SUBFOLDERS_SHOWN:

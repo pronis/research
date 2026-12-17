@@ -61,6 +61,17 @@ def test_the_overview_says_what_each_folder_holds_from_its_own_note(root: Path) 
     assert len(journal) < vault.FOLDER_NOTE_CHARS + 40 and journal.endswith("…")
 
 
+def test_a_folder_that_cannot_be_listed_still_gives_the_overview(root: Path) -> None:
+    locked = root / "Locked"
+    locked.mkdir()
+    locked.chmod(0)
+    try:
+        text = vault.find(root)
+    finally:
+        locked.chmod(0o755)
+    assert "- Locked/: 0 notes\n" in text and "- Work/: 1 notes" in text
+
+
 def test_a_broken_folder_note_header_still_gives_the_overview(root: Path) -> None:
     note(root, "Work/Work.md", "---\ndescription: [unclosed\n")
     assert "- Work/: 2 notes; folders inside: Company\n" in vault.find(root)
