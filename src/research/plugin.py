@@ -314,6 +314,7 @@ class ResearchTool(BaseTool):
     """Research a question on the web, our code or our documents, in the background."""
 
     tool_id = "research"
+    group = "Web"
 
     def __init__(
         self,
@@ -548,6 +549,7 @@ class PrivateResearchTool(ResearchTool):
     """Search the owner's private vault, only after the owner approves this call."""
 
     tool_id = "research_private"
+    group = "Notes and memory"
 
     def _for_someone_else(self) -> bool:
         return False
@@ -647,6 +649,7 @@ class VaultFindTool(BaseTool):
     """Note names in the owner's vaults; of their text, only the map and folder descriptions."""
 
     tool_id = "vault_find"
+    group = "Notes and memory"
 
     def __init__(self, root: Path | None = None, *, vaults: dict[str, Path] | None = None) -> None:
         self._roots = vaults or ({local.PRIVATE: root} if root else None)
@@ -719,6 +722,7 @@ class VaultReadTool(BaseTool):
     """One note of the owner's vaults, only after the owner approves this call."""
 
     tool_id = "vault_read"
+    group = "Notes and memory"
     # A note is secret whatever it says: the talk that read one holds anything that would
     # send text off the box (research, web search) for the owner's approval.
     output_taint = frozenset({TaintLabel.SECRET})
