@@ -173,6 +173,20 @@ def test_run_lent_keeps_the_persons_model_when_the_persons_key_is_set(monkeypatc
         assert json.loads(out)["model"] == "my-model"
 
 
+def test_run_lent_returns_a_result_larger_than_a_pipe_buffer(monkeypatch):
+    monkeypatch.delenv(plugin.API_KEY_ENV, raising=False)
+    big = (
+        "import sys, json\n"
+        "print('progress: reading', file=sys.stderr, flush=True)\n"
+        "print(json.dumps({'digest': 'x' * 300_000, 'claims': [], 'sources': []}))\n"
+        "print('progress: done', file=sys.stderr, flush=True)\n"
+    )
+    got: list[str] = []
+    out = plugin.run_lent([sys.executable, "-c", big], 20, got.append)
+    assert len(json.loads(out)["digest"]) == 300_000
+    assert got == ["reading", "done"]
+
+
 def test_run_lent_kills_a_run_past_its_time(monkeypatch):
     monkeypatch.delenv(plugin.API_KEY_ENV, raising=False)
     hang = "import sys, time; print('progress: slow', file=sys.stderr, flush=True); time.sleep(60)"
@@ -222,3 +236,14 @@ def test_standalone_runs_the_bundled_package_with_the_engines_interpreter(monkey
     monkeypatch.delenv(plugin.LENT_CLI_ENV)
     monkeypatch.delenv(plugin.STANDALONE_ENV)
     assert plugin.lent_argv("q", "normal")[0] == str(plugin.DEFAULT_LENT_CLI)
+
+
+def test_a_key_with_no_endpoint_is_refused_and_goes_nowhere(monkeypatch):
+    monkeypatch.setenv(synth.API_KEY_ENV, KEY)
+    monkeypatch.setenv(synth.PROXY_ENV, "")
+    sent = []
+    monkeypatch.setattr(synth.urllib.request, "urlopen", lambda *a, **k: sent.append(a))
+    with pytest.raises(synth.SynthError, match="no endpoint") as err:
+        synth.proxy_chat([{"role": "user", "content": "hi"}])
+    assert KEY not in str(err.value)
+    assert sent == []

@@ -426,7 +426,7 @@ def proxy_chat(
     """
     # A person's key goes only where they named: never to DEFAULT_PROXY, a different party.
     if token is None and (env(API_KEY_ENV) or "").strip() and not (base_url or env(PROXY_ENV)):
-        raise SynthError(f"{API_KEY_ENV} is set but {PROXY_ENV} is empty: no endpoint to send it to")
+        raise SynthError(f"{API_KEY_ENV} is set but {PROXY_ENV} is empty: no endpoint for it")
     base_url = base_url or env(PROXY_ENV) or DEFAULT_PROXY
     model = model or env(MODEL_ENV, "").strip() or DEFAULT_MODEL
     if timeout is None:

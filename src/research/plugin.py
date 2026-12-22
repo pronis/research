@@ -178,11 +178,16 @@ def run_lent(
     timer = threading.Timer(timeout, proc.kill)
     timer.start()
     try:
-        # stdout is one short JSON line read after stderr ends, so neither pipe can fill.
+        # The digest can pass a pipe's buffer (64 KiB on Linux, a few KB on Windows): stdout
+        # drains in its own thread while stderr is read, or the child blocks on a full pipe.
+        out_parts: list[str] = []
+        drain = threading.Thread(target=lambda: out_parts.append(proc.stdout.read()), daemon=True)
+        drain.start()
         for line in proc.stderr:
             if line.startswith(PROGRESS_PREFIX):
                 on_progress(line.removeprefix(PROGRESS_PREFIX).strip())
-        out = proc.stdout.read()
+        drain.join()
+        out = "".join(out_parts)
         proc.wait()
     finally:
         timer.cancel()
