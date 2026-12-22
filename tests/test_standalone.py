@@ -343,6 +343,20 @@ def test_a_context_size_goes_to_ollamas_native_chat_as_num_ctx(make_server, monk
     assert call["path"] == "/api/chat"
     assert call["body"]["options"] == {"num_ctx": 16384}
     assert call["body"]["stream"] is False
+    # Thinking off unless the person turns it on: qwen3.5:2b on a laptop thought 5319 characters
+    # in 67 s for a three-line answer and ran every research step past its timeout.
+    assert call["body"]["think"] is False
+
+
+@pytest.mark.parametrize(("value", "sent"), [("1", True), ("0", False), ("", False)])
+def test_the_think_setting_turns_ollamas_thinking_on(make_server, monkeypatch, value, sent):
+    with make_server(ModelHandler) as base:
+        monkeypatch.setenv(synth.PROXY_ENV, base)
+        monkeypatch.setenv(synth.API_KEY_ENV, KEY)
+        monkeypatch.setenv(synth.NUM_CTX_ENV, "16384")
+        monkeypatch.setenv(synth.THINK_ENV, value)
+        synth.proxy_chat([{"role": "user", "content": "hi"}])
+    assert ModelHandler.seen[0]["body"]["think"] is sent
 
 
 def test_without_a_context_size_the_openai_endpoint_is_used_and_no_options_sent(
@@ -355,6 +369,7 @@ def test_without_a_context_size_the_openai_endpoint_is_used_and_no_options_sent(
         synth.proxy_chat([{"role": "user", "content": "hi"}])
     assert ModelHandler.seen[0]["path"] == "/v1/chat/completions"
     assert "options" not in ModelHandler.seen[0]["body"]
+    assert "think" not in ModelHandler.seen[0]["body"]
 
 
 @pytest.mark.parametrize("bad", ["abc", "0", "-5"])

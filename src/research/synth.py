@@ -396,6 +396,10 @@ API_KEY_ENV = "PRONIS_RESEARCH_API_KEY"
 #: "does not have a way of setting the context size" (docs.ollama.com/api/openai-compatibility,
 #: "Setting the local context size") and an Ollama the app did not start uses its default window.
 NUM_CTX_ENV = "PRONIS_RESEARCH_NUM_CTX"
+#: `1` lets a model on that native path think. Off by default, as context keeps it off for the
+#: owner's research unless he switches it on (pronis D.110): with no context in between, Ollama
+#: lets qwen3.5 think, and on a laptop a 2B model ran every step past MODEL_TIMEOUT_S.
+THINK_ENV = "PRONIS_RESEARCH_THINK"
 HEADERS_ENV = "PRONIS_RESEARCH_HEADERS"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -462,6 +466,7 @@ def proxy_chat(
     payload_in: dict[str, Any] = {"model": model, "messages": messages, "stream": False}
     if num_ctx:
         payload_in["options"] = {"num_ctx": num_ctx}
+        payload_in["think"] = (env(THINK_ENV) or "").strip() == "1"
     body = json.dumps(payload_in).encode()
     escalation = (
         {ESCALATE_HEADER: escalate, f"{ESCALATE_HEADER}-reason": escalate_reason}
