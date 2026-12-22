@@ -195,7 +195,16 @@ def test_a_lent_run_needs_no_owner_token(make_server, monkeypatch, tmp_path):
     assert "authorization" not in sent
 
 
-@pytest.mark.parametrize("blank", [" ", "{}", '{"Authorization": "Bearer x"}'])
+@pytest.mark.parametrize(
+    "blank",
+    [
+        " ",
+        "{}",
+        '{"Authorization": "Bearer x"}',
+        '{"Content-Type": "x"}',
+        '{"X-Pronis-Audience": "x", "x-hai-audience": "y"}',
+    ],
+)
 def test_blank_headers_still_need_the_owner_token(monkeypatch, tmp_path, blank):
     """Only real lent headers spare the token: a blank value is the owner's run and fails loudly."""
     monkeypatch.setenv("HOME", str(tmp_path))

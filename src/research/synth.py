@@ -435,17 +435,9 @@ def proxy_chat(
         if escalate
         else {}
     )
-    # Lent headers (a login, a run key) spare the token; an Authorization among them never
-    # rides along (`taken` below), so on its own it is no lent run.
-    if token is None and not {name.lower() for name in _extra_headers()} - {"authorization"}:
-        token = read_token()
-    # A friend's confined run (lent research) has no token file: the door knows it by its
-    # headers and never reads Authorization, so none is sent.
-    bearer = {"Authorization": f"Bearer {token}"} if token is not None else {}
     fixed = {
         **escalation,
         "Content-Type": "application/json",
-        **bearer,
         # This lane sends its own system prompt and never runs an agent
         # loop, so the owner's constitution reaches it only here: the proxy
         # composes the trusted reader's research sections and prepends them
@@ -461,6 +453,13 @@ def proxy_chat(
     # Both spellings: a context older than the rename reads `x-hai-*` too.
     taken |= {name.replace("x-pronis-", "x-hai-") for name in taken}
     extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
+    # Lent headers that survive (a login, a run key) spare the token: a friend's confined
+    # run (lent research) has no token file, and the door knows it by those headers and
+    # never reads Authorization. Only taken names left means no lent run.
+    if token is None and not extra:
+        token = read_token()
+    if token is not None:
+        fixed["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(
         f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}
     )
