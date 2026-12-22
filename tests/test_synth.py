@@ -9,7 +9,9 @@ import pytest
 
 from research.fetch import FetchedPage
 from research.synth import (
+    AUDIENCE_HEADER,
     DEFAULT_PROXY,
+    KIND_HEADER,
     MAX_LINKS,
     REPORT_CHARS,
     RUN_TASK,
@@ -202,7 +204,7 @@ def test_a_lent_run_needs_no_owner_token(make_server, monkeypatch, tmp_path):
         "{}",
         '{"Authorization": "Bearer x"}',
         '{"Content-Type": "x"}',
-        '{"X-Pronis-Audience": "x", "x-hai-audience": "y"}',
+        json.dumps({AUDIENCE_HEADER: "x", KIND_HEADER.upper(): "y", "x-hai-audience": "z"}),
     ],
 )
 def test_blank_headers_still_need_the_owner_token(monkeypatch, tmp_path, blank):
