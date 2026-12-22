@@ -435,10 +435,15 @@ def proxy_chat(
         if escalate
         else {}
     )
+    if token is None and not env(HEADERS_ENV):
+        token = read_token()
+    # A friend's confined run (lent research) has no token file: the door knows it by its
+    # headers and never reads Authorization, so none is sent.
+    bearer = {"Authorization": f"Bearer {token}"} if token is not None else {}
     fixed = {
         **escalation,
         "Content-Type": "application/json",
-        "Authorization": f"Bearer {token if token is not None else read_token()}",
+        **bearer,
         # This lane sends its own system prompt and never runs an agent
         # loop, so the owner's constitution reaches it only here: the proxy
         # composes the trusted reader's research sections and prepends them
@@ -450,7 +455,7 @@ def proxy_chat(
     }
     # Under the lane's own headers: the environment adds a login, it cannot swap
     # the token, the audience or the escalation. Case-folded, as HTTP names are.
-    taken = {name.lower() for name in fixed}
+    taken = {name.lower() for name in fixed} | {"authorization"}
     # Both spellings: a context older than the rename reads `x-hai-*` too.
     taken |= {name.replace("x-pronis-", "x-hai-") for name in taken}
     extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}

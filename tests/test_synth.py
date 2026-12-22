@@ -56,6 +56,20 @@ class ProxyHandler(BaseHTTPRequestHandler):
         pass
 
 
+class DoorHandler(ProxyHandler):
+    """A fake door (context's guest listener): it knows a lent run by its headers and never reads
+    Authorization (context `guests.py`)."""
+
+    def do_POST(self):  # noqa: N802
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        type(self).last_headers = dict(self.headers)
+        answer = {"choices": [{"message": {"content": json.dumps(body["messages"][-1])}}]}
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(answer).encode())
+
+
 def test_proxy_chat_speaks_openai_over_the_context_proxy(make_server):
     with make_server(ProxyHandler) as base_url:
         reply = proxy_chat(
@@ -166,6 +180,27 @@ def test_proxy_chat_adds_env_headers_but_never_replaces_the_lanes_own(make_serve
     assert sent["content-type"] == "application/json"
     assert sent["x-pronis-audience"] == "trusted"
     assert "x-hai-audience" not in sent
+
+
+def test_a_lent_run_needs_no_owner_token(make_server, monkeypatch, tmp_path):
+    """A friend's confined run has no token file; the door authenticates it by its headers."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv(
+        "PRONIS_RESEARCH_HEADERS", json.dumps({"X-Guest-Login": "g-1", "Authorization": "Bearer x"})
+    )
+    with make_server(DoorHandler) as base_url:
+        proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url)
+    sent = {k.lower(): v for k, v in DoorHandler.last_headers.items()}
+    assert sent["x-guest-login"] == "g-1"
+    assert "authorization" not in sent
+
+
+def test_the_owners_run_without_a_token_still_fails(make_server, monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("PRONIS_RESEARCH_HEADERS", raising=False)
+    with make_server(ProxyHandler) as base_url:
+        with pytest.raises(SynthError, match="no local token"):
+            proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url)
 
 
 @pytest.mark.parametrize(
