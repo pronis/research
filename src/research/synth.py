@@ -435,7 +435,7 @@ def proxy_chat(
         if escalate
         else {}
     )
-    if token is None and not env(HEADERS_ENV):
+    if token is None and not _extra_headers():
         token = read_token()
     # A friend's confined run (lent research) has no token file: the door knows it by its
     # headers and never reads Authorization, so none is sent.

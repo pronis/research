@@ -195,6 +195,15 @@ def test_a_lent_run_needs_no_owner_token(make_server, monkeypatch, tmp_path):
     assert "authorization" not in sent
 
 
+@pytest.mark.parametrize("blank", [" ", "{}"])
+def test_blank_headers_still_need_the_owner_token(monkeypatch, tmp_path, blank):
+    """Only real lent headers spare the token: a blank value is the owner's run and fails loudly."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PRONIS_RESEARCH_HEADERS", blank)
+    with pytest.raises(SynthError, match="no local token"):
+        proxy_chat([{"role": "user", "content": "hi"}], base_url="http://127.0.0.1:9")
+
+
 def test_the_owners_run_without_a_token_still_fails(make_server, monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("PRONIS_RESEARCH_HEADERS", raising=False)
