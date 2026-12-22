@@ -71,7 +71,7 @@ from .fetch import FetchedPage, FetchError, fetch_page
 from .local import LOCAL_PLACES, LocalError, best_local_score, excerpt, read_local
 from .polite import RateLimiter
 from .pronis_env import env
-from .search import DEFAULT_MAX_RESULTS, SearchResult, web_search
+from .search import DEFAULT_MAX_RESULTS, SearchError, SearchResult, web_search
 from .wiki import Claim, Page, Wiki, grade, today
 
 DEFAULT_PROXY = "http://127.0.0.1:18701"
@@ -1243,15 +1243,20 @@ def research(
         ]
         for ask, angle in passes:
             if place == WEB:
-                pages, pass_reasons, pass_error = _web_sources(
-                    ask,
-                    max_sources=max_sources,
-                    search_kwargs=search_kwargs,
-                    limiter=limiter,
-                    critic=critic,
-                    critic_chat=critic_chat,
-                    skip=read_urls,
-                )
+                try:
+                    pages, pass_reasons, pass_error = _web_sources(
+                        ask,
+                        max_sources=max_sources,
+                        search_kwargs=search_kwargs,
+                        limiter=limiter,
+                        critic=critic,
+                        critic_chat=critic_chat,
+                        skip=read_urls,
+                    )
+                except SearchError as exc:
+                    # One angle's search failing leaves the other angles; the first message stays.
+                    place_errors.setdefault(place, str(exc))
+                    continue
                 reasons.update(pass_reasons)
                 critic_error = critic_error or pass_error
             else:

@@ -443,3 +443,51 @@ def test_a_several_place_digest_keeps_saying_which_place_a_finding_comes_from():
     system = present_prompt(QUESTION, many)[0][0]["content"]
     assert system == PRESENT_PROMPT
     assert "saying which place a finding comes from" in system
+
+
+# --- one angle's failed search leaves the others -----------------------------------------
+FOUR = ["angle one", "angle two", "angle three", "angle four"]
+
+
+def failing_searcher(base_url, by_query, asked, failing):
+    ok = searcher(base_url, by_query, asked)
+
+    def search_fn(query, **kwargs):
+        if query in failing:
+            asked.append(query)
+            raise RuntimeError("No results found.")
+        return ok(query, **kwargs)
+
+    return search_fn
+
+
+def run_four(base, model, failing, asked):
+    by_query = {"angle two": ["a"], "angle three": ["b"], "angle four": ["c"]}
+    return research(
+        QUESTION, chat=model, max_sources=1, depth="extended", where=["web"],
+        search_kwargs={
+            "search_fn": failing_searcher(base, by_query, asked, failing),
+            "limiter": RateLimiter(0),
+        },
+        limiter=RateLimiter(0),
+    )
+
+
+def test_a_failed_search_in_one_of_four_angles_still_reads_the_others(make_server):
+    asked: list[str] = []
+    model = Model(angles_reply=json.dumps({"angles": FOUR}))
+    with make_server(WebHandler) as base:
+        result = run_four(base, model, {"angle one"}, asked)
+    assert asked == FOUR
+    assert [url.rsplit("/", 1)[1] for url in model.steps] == ["a", "b", "c"]
+    assert {c.text for c in result.page.claims} == {f"Claim from {n}." for n in "abc"}
+    assert result.place_errors == {"web": "search failed: No results found."}
+
+
+def test_every_angle_failing_names_the_search_error(make_server):
+    asked: list[str] = []
+    model = Model(angles_reply=json.dumps({"angles": FOUR}))
+    with make_server(WebHandler) as base:
+        with pytest.raises(SynthError, match="nothing readable.*web: search failed: No results"):
+            run_four(base, model, set(FOUR), asked)
+    assert asked == FOUR
