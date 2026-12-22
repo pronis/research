@@ -435,7 +435,9 @@ def proxy_chat(
         if escalate
         else {}
     )
-    if token is None and not _extra_headers():
+    # Lent headers (a login, a run key) spare the token; an Authorization among them never
+    # rides along (`taken` below), so on its own it is no lent run.
+    if token is None and not {name.lower() for name in _extra_headers()} - {"authorization"}:
         token = read_token()
     # A friend's confined run (lent research) has no token file: the door knows it by its
     # headers and never reads Authorization, so none is sent.
