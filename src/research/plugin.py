@@ -32,6 +32,7 @@ import logging
 import os
 import shlex
 import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -122,6 +123,13 @@ LENT_DROPPED_ENV = (
     "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE",
     "HAI_RESEARCH_MODEL", "PRONIS_RESEARCH_MODEL",
 )
+#: The app that runs research on its own (no Pronis box behind it) sets this: every run is the
+#: lent shape, against the endpoint `synth.API_KEY_ENV` names. Restated from `synth`, see above.
+STANDALONE_ENV = "PRONIS_RESEARCH_STANDALONE"
+API_KEY_ENV = "PRONIS_RESEARCH_API_KEY"
+PROGRESS_ENV = "PRONIS_RESEARCH_PROGRESS"
+#: `synth.PROGRESS_PREFIX`.
+PROGRESS_PREFIX = "progress: "
 #: context's "a local model on one of the owner's own boxes", the model the asker's own
 #: answer runs on (texting `jarvis_turn.LOCAL_MODEL`); `local` is only this box's.
 LENT_MODEL = "any-local"
@@ -132,20 +140,84 @@ _lent_lock = threading.Lock()
 
 
 def lent_argv(question: str, depth: str) -> list[str]:
-    base = shlex.split(env(LENT_CLI_ENV) or str(DEFAULT_LENT_CLI))
+    base = shlex.split(env(LENT_CLI_ENV) or "")
+    if not base and os.environ.get(STANDALONE_ENV):
+        # The app on its own has no `.venv/bin/pronis-research`: the engine's own interpreter
+        # runs the bundled package (on its PYTHONPATH).
+        base = [sys.executable, "-m", "research.cli"]
+    base = base or [str(DEFAULT_LENT_CLI)]
     # `--` so a question that starts with a dash is still the question.
     return [*base, "ask", "--no-save", "--no-critic", "--where", "web", "--depth", depth,
             "--max-sources", str(LENT_SOURCES), "--", question]
 
 
-def run_lent(argv: list[str], timeout: float) -> str:
-    """The CLI's stdout; it prints one JSON object, `{"error": ...}` on failure."""
-    env = {k: v for k, v in os.environ.items() if k not in LENT_DROPPED_ENV}
-    env["PRONIS_RESEARCH_MODEL"] = LENT_MODEL
-    done = subprocess.run(
-        argv, capture_output=True, text=True, timeout=timeout, env=env, check=False
+def _no_window() -> dict[str, Any]:
+    """Popen/run kwargs: on Windows the child gets no console window, as the app's engine
+    has none (a flashing terminal per research run otherwise)."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
+def run_lent(
+    argv: list[str], timeout: float, on_progress: Callable[[str], None] | None = None
+) -> str:
+    """The CLI's stdout; it prints one JSON object, `{"error": ...}` on failure. A run past
+    ``timeout`` is killed and raises ``subprocess.TimeoutExpired``, with or without a listener.
+
+    ``on_progress`` gets each step the CLI prints on stderr as it happens."""
+    # A run on the person's own endpoint keeps the model they picked; context's `any-local`
+    # means nothing to it.
+    own_endpoint = bool(os.environ.get(API_KEY_ENV))
+    child = {
+        k: v for k, v in os.environ.items()
+        if k not in LENT_DROPPED_ENV or (own_endpoint and k == "PRONIS_RESEARCH_MODEL")
+    }
+    if not own_endpoint:
+        child["PRONIS_RESEARCH_MODEL"] = LENT_MODEL
+    if on_progress is None:
+        done = subprocess.run(
+            argv, capture_output=True, text=True, timeout=timeout, env=child, check=False,
+            **_no_window(),
+        )
+        return done.stdout
+    child[PROGRESS_ENV] = "1"
+    proc = subprocess.Popen(  # noqa: S603
+        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=child,
+        **_no_window(),
     )
-    return done.stdout
+    timed_out = threading.Event()
+
+    def _kill() -> None:
+        timed_out.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, _kill)
+    timer.start()
+    try:
+        # The digest can pass a pipe's buffer (64 KiB on Linux, a few KB on Windows): stdout
+        # drains in its own thread while stderr is read, or the child blocks on a full pipe.
+        out_parts: list[str] = []
+        drain = threading.Thread(target=lambda: out_parts.append(proc.stdout.read()), daemon=True)
+        drain.start()
+        for line in proc.stderr:
+            if line.startswith(PROGRESS_PREFIX):
+                try:
+                    on_progress(line.removeprefix(PROGRESS_PREFIX).strip())
+                except Exception:  # noqa: BLE001 -- a listener's failure must not end the run
+                    logger.warning("a research step listener failed", exc_info=True)
+        drain.join()
+        out = "".join(out_parts)
+        proc.wait()
+    finally:
+        timer.cancel()
+        proc.kill()
+        proc.stdout.close()
+        proc.stderr.close()
+    if timed_out.is_set():
+        # As without a listener: the caller says "did not finish", never a cut-off result.
+        raise subprocess.TimeoutExpired(argv, timeout)
+    return out
 
 
 def lent_answer(result: dict[str, Any]) -> str:
@@ -309,6 +381,15 @@ def start_run(
         raise ResearchToolError(f"surface at {url} did not take the run: {exc}") from exc
 
 
+def _owner_tool(name: str):
+    """Register a tool of the owner's own box: the private-vault ones. The app on its own
+    (`PRONIS_RESEARCH_STANDALONE`) has no vault, so they never register there; read when the
+    plugin is imported, which the engine does at launch, after the app set its environment."""
+    if os.environ.get(STANDALONE_ENV):
+        return lambda cls: cls
+    return ToolRegistry.register(name)
+
+
 @ToolRegistry.register("research")
 class ResearchTool(BaseTool):
     """Research a question on the web, our code or our documents, in the background."""
@@ -334,7 +415,10 @@ class ResearchTool(BaseTool):
         self._allowed_tools = allowed_tools
 
     def _for_someone_else(self) -> bool:
-        return bool(talk_scope.asker())
+        return bool(talk_scope.asker()) or bool(os.environ.get(STANDALONE_ENV))
+
+    #: The engine hands `execute` an `on_progress` for the steps of a lent run.
+    streams_progress = True
 
     @property
     def is_local(self) -> bool:  # type: ignore[override]
@@ -434,13 +518,14 @@ class ResearchTool(BaseTool):
         )
 
     def execute(self, **params: Any) -> ToolResult:
+        on_progress = params.pop("on_progress", None)
         question = str(params.get("question") or "").strip()
         if not question:
             return self._fail("no question given")
         if len(question) > MAX_QUESTION_CHARS:
             return self._fail(f"question is over {MAX_QUESTION_CHARS} characters")
         if self._for_someone_else():
-            return self._lent_run(question, str(params.get("depth") or "normal"))
+            return self._lent_run(question, str(params.get("depth") or "normal"), on_progress)
         raw_sources = params.get("sources")
         try:
             # A model often sends "5" for 5; a bool is an int to Python, never a count.
@@ -518,14 +603,18 @@ class ResearchTool(BaseTool):
             metadata={"ends_turn": True},
         )
 
-    def _lent_run(self, question: str, depth: str) -> ToolResult:
+    def _lent_run(
+        self, question: str, depth: str, on_progress: Callable[[str], None] | None = None
+    ) -> ToolResult:
         if depth not in DEPTHS:
             return self._fail(f"depth must be one of {', '.join(DEPTHS)}")
         # One at a time: a run is minutes of the local model; a second would only queue.
         if not _lent_lock.acquire(blocking=False):
             return self._fail(LENT_BUSY)
         try:
-            raw = self._lent(lent_argv(question, depth), LENT_TIMEOUT_S[depth])
+            # Keyword only when asked, so a transport written before it still fits.
+            extra = {"on_progress": on_progress} if on_progress else {}
+            raw = self._lent(lent_argv(question, depth), LENT_TIMEOUT_S[depth], **extra)
         except (OSError, subprocess.SubprocessError) as exc:
             logger.warning("lent research did not run: %s", type(exc).__name__)
             return self._fail(f"The research did not finish. {LENT_REPORT}")
@@ -544,12 +633,13 @@ class ResearchTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=message, success=False)
 
 
-@ToolRegistry.register("research_private")
+@_owner_tool("research_private")
 class PrivateResearchTool(ResearchTool):
     """Search the owner's private vault, only after the owner approves this call."""
 
     tool_id = "research_private"
     group = "Notes and memory"
+    streams_progress = False
 
     def _for_someone_else(self) -> bool:
         return False
@@ -644,7 +734,7 @@ def _pick_vault(roots: dict[str, Path] | None, params: dict) -> tuple[Path, str]
     return root, ""
 
 
-@ToolRegistry.register("vault_find")
+@_owner_tool("vault_find")
 class VaultFindTool(BaseTool):
     """Note names in the owner's vaults; of their text, only the map and folder descriptions."""
 
@@ -717,7 +807,7 @@ class VaultFindTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
-@ToolRegistry.register("vault_read")
+@_owner_tool("vault_read")
 class VaultReadTool(BaseTool):
     """One note of the owner's vaults, only after the owner approves this call."""
 

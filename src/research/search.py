@@ -3,15 +3,18 @@
 When ``PRONIS_RESEARCH_SEARXNG_URL`` names a SearXNG (the one this box runs, shared
 with the engine's ``web_search``), the query goes there; an HTTP error, a
 timeout, an unreadable answer or no results falls back to ddgs (no API key).
-Unset, it is ddgs alone. Both upstreams forward the query to public engines, so
-both get the query after ``fence.redact_outbound``, each under its own rate-limit
-key. ``search_fn`` replaces the whole chain: it is the seam tests use to stay off
-the live web.
+Unset, it is ddgs alone. ddgs sometimes answers "No results found." for a query that returns
+results seconds later, so its call is tried ``PRONIS_RESEARCH_SEARCH_TRIES`` times (default 3, a
+wait of 2 s then 4 s between tries) before the search fails. Both upstreams forward the
+query to public engines, so both get the query after ``fence.redact_outbound``, each under
+its own rate-limit key. ``search_fn`` replaces the whole chain, and is tried once: it is the
+seam tests use to stay off the live web.
 """
 
 from __future__ import annotations
 
 import json
+import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -29,6 +32,10 @@ DEFAULT_MAX_RESULTS = 10
 DEFAULT_TIMEOUT = 10
 DEFAULT_MIN_INTERVAL = 1.0
 SEARXNG_URL_ENV = "PRONIS_RESEARCH_SEARXNG_URL"
+#: Tries in all for the ddgs call (exception or no results), read when called.
+SEARCH_TRIES_ENV = "PRONIS_RESEARCH_SEARCH_TRIES"
+DEFAULT_SEARCH_TRIES = 3
+RETRY_WAIT_S = 2.0  # doubled after each failed try: 2 s, then 4 s
 
 _default_limiter = RateLimiter(DEFAULT_MIN_INTERVAL)
 
@@ -69,6 +76,15 @@ def _searxng_text(
     ][:max_results]
 
 
+def _search_tries() -> int:
+    """The setting as a whole number of at least 1; anything else is the default."""
+    try:
+        tries = int((env(SEARCH_TRIES_ENV) or "").strip())
+    except ValueError:
+        return DEFAULT_SEARCH_TRIES
+    return tries if tries >= 1 else DEFAULT_SEARCH_TRIES
+
+
 def web_search(
     query: str,
     *,
@@ -77,6 +93,7 @@ def web_search(
     limiter: RateLimiter | None = None,
     search_fn: SearchFn | None = None,
     searxng_url: str | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[SearchResult]:
     if not query or not query.strip():
         raise SearchError("query must not be empty")
@@ -85,6 +102,7 @@ def web_search(
     query, _ = redact_outbound(query)
     limiter = limiter if limiter is not None else _default_limiter
     raw: list[dict[str, Any]] = []
+    retry = search_fn is None  # only the ddgs call is retried; an injected backend is the seam
     if search_fn is None:
         base_url = searxng_url or env(SEARXNG_URL_ENV)
         if base_url:
@@ -96,11 +114,21 @@ def web_search(
                 raw = []
         search_fn = _ddgs_text
     if not raw:
-        limiter.wait("ddgs")
-        try:
-            raw = search_fn(query, max_results=max_results, timeout=timeout)
-        except Exception as exc:
-            raise SearchError(f"search failed: {exc}") from exc
+        tries = _search_tries() if retry else 1
+        for attempt in range(1, tries + 1):
+            limiter.wait("ddgs")
+            try:
+                raw = search_fn(query, max_results=max_results, timeout=timeout)
+                failure = "No results found." if not raw and retry else ""
+            except Exception as exc:
+                raw, failure = [], str(exc)
+                if not retry:
+                    raise SearchError(f"search failed: {exc}") from exc
+            if not failure:
+                break
+            if attempt == tries:
+                raise SearchError(f"search failed: {failure}")
+            sleep(RETRY_WAIT_S * 2 ** (attempt - 1))
     return [
         SearchResult(title=r.get("title", ""), url=r.get("href", ""), snippet=r.get("body", ""))
         for r in raw
