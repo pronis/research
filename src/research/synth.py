@@ -377,6 +377,10 @@ RUN_PRIVATE: ContextVar[bool] = ContextVar("RUN_PRIVATE", default=False)
 #: Where the proxy is, and extra request headers as a JSON object, both read when
 #: called: a run lent to a guest points at the guest door with the guest's login.
 PROXY_ENV = "PRONIS_RESEARCH_PROXY"
+#: The bearer for an endpoint that is not context (OpenRouter, Ollama's OpenAI API): the app
+#: that runs research on its own passes the person's key here, never in a file. Set, the lane
+#: also sends none of context's own headers, which mean nothing to a third party.
+API_KEY_ENV = "PRONIS_RESEARCH_API_KEY"
 HEADERS_ENV = "PRONIS_RESEARCH_HEADERS"
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -420,6 +424,9 @@ def proxy_chat(
     ``escalate`` is a context purpose (``reason``, ``cheap``): the proxy routes
     the call to that pinned cloud model instead of the local one, under its caps.
     """
+    # A person's key goes only where they named: never to DEFAULT_PROXY, a different party.
+    if token is None and (env(API_KEY_ENV) or "").strip() and not (base_url or env(PROXY_ENV)):
+        raise SynthError(f"{API_KEY_ENV} is set but {PROXY_ENV} is empty: no endpoint to send it to")
     base_url = base_url or env(PROXY_ENV) or DEFAULT_PROXY
     model = model or env(MODEL_ENV, "").strip() or DEFAULT_MODEL
     if timeout is None:
@@ -435,33 +442,42 @@ def proxy_chat(
         if escalate
         else {}
     )
-    fixed = {
-        **escalation,
-        "Content-Type": "application/json",
-        # This lane sends its own system prompt and never runs an agent
-        # loop, so the owner's constitution reaches it only here: the proxy
-        # composes the trusted reader's research sections and prepends them
-        # (context `identity.py`).
-        AUDIENCE_HEADER: SYNTH_AUDIENCE,
-        KIND_HEADER: SYNTH_KIND,
-        TASK_HEADER: RUN_TASK.get(),
-        **({TAINT_HEADER: "user_private"} if RUN_PRIVATE.get() else {}),
-    }
-    # Under the lane's own headers: the environment adds a login, it cannot swap
-    # the token, the audience or the escalation. Case-folded, as HTTP names are.
-    taken = {name.lower() for name in fixed} | {"authorization"}
-    # Both spellings: a context older than the rename reads `x-hai-*` too.
-    taken |= {name.replace("x-pronis-", "x-hai-") for name in taken}
-    extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
-    # Lent headers that survive (a login, a run key) spare the token: a friend's confined
-    # run (lent research) has no token file, and the door knows it by those headers and
-    # never reads Authorization. Only taken names left means no lent run.
-    if token is None and not extra:
-        token = read_token()
-    if token is not None:
-        fixed["Authorization"] = f"Bearer {token}"
+    api_key = (env(API_KEY_ENV) or "").strip() if token is None else ""
+    if api_key and _CONTROL.search(api_key):
+        raise SynthError(f"{API_KEY_ENV} holds a control character")
+    if api_key:
+        # Not context: no constitution, escalation or taint to name, nothing of ours to leak,
+        # and no lent headers: the key is the whole login.
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+    else:
+        fixed = {
+            **escalation,
+            "Content-Type": "application/json",
+            # This lane sends its own system prompt and never runs an agent
+            # loop, so the owner's constitution reaches it only here: the proxy
+            # composes the trusted reader's research sections and prepends them
+            # (context `identity.py`).
+            AUDIENCE_HEADER: SYNTH_AUDIENCE,
+            KIND_HEADER: SYNTH_KIND,
+            TASK_HEADER: RUN_TASK.get(),
+            **({TAINT_HEADER: "user_private"} if RUN_PRIVATE.get() else {}),
+        }
+        # Under the lane's own headers: the environment adds a login, it cannot swap
+        # the token, the audience or the escalation. Case-folded, as HTTP names are.
+        taken = {name.lower() for name in fixed} | {"authorization"}
+        # Both spellings: a context older than the rename reads `x-hai-*` too.
+        taken |= {name.replace("x-pronis-", "x-hai-") for name in taken}
+        extra = {k: v for k, v in _extra_headers().items() if k.lower() not in taken}
+        # Lent headers that survive (a login, a run key) spare the token: a friend's confined
+        # run (lent research) has no token file, and the door knows it by those headers and
+        # never reads Authorization. Only taken names left means no lent run.
+        if token is None and not extra:
+            token = read_token()
+        if token is not None:
+            fixed["Authorization"] = f"Bearer {token}"
+        headers = {**extra, **fixed}
     request = urllib.request.Request(
-        f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers={**extra, **fixed}
+        f"{base_url.rstrip('/')}/v1/chat/completions", data=body, headers=headers
     )
     for attempt in (1, 2):
         try:
