@@ -123,7 +123,7 @@ LENT_DROPPED_ENV = (
     "HAI_RESEARCH_ESCALATE", "PRONIS_RESEARCH_ESCALATE",
     "HAI_RESEARCH_MODEL", "PRONIS_RESEARCH_MODEL",
 )
-#: The app that runs research on its own (no Pronis box behind it) sets this: every run is the
+#: The standalone app sets this when it runs research without a box. Every run takes the
 #: lent shape, against the endpoint `synth.API_KEY_ENV` names. Restated from `synth`, see above.
 STANDALONE_ENV = "PRONIS_RESEARCH_STANDALONE"
 API_KEY_ENV = "PRONIS_RESEARCH_API_KEY"
