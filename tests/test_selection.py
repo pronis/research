@@ -16,6 +16,7 @@ from research import synth
 from research.fetch import FetchedPage
 from research.synth import (
     PRESENT_PROMPT,
+    PRESENT_PROMPT_ONE_PLACE,
     SELECTIONS,
     SYSTEM_PROMPT,
     Selection,
@@ -24,6 +25,7 @@ from research.synth import (
 )
 from research.wiki import Wiki
 
+PRESENTERS = (PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE)
 QUESTION = "how does the guest door check identity"
 
 
@@ -44,7 +46,7 @@ class Model:
 
     def __call__(self, messages):
         self.calls.append(messages)
-        if messages[0]["content"] == PRESENT_PROMPT:
+        if messages[0]["content"] in PRESENTERS:
             return json.dumps({"digest": "Presented.", "order": []})
         return self.reply(messages[-1]["content"])
 

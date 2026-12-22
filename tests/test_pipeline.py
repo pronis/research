@@ -17,9 +17,17 @@ import pytest
 
 from research.panel import custom_event, validate
 from research.polite import RateLimiter
-from research.synth import HUB_LINK, PRESENT_PROMPT, SynthError, proxy_chat, research
+from research.synth import (
+    HUB_LINK,
+    PRESENT_PROMPT,
+    PRESENT_PROMPT_ONE_PLACE,
+    SynthError,
+    proxy_chat,
+    research,
+)
 from research.wiki import PARAPHRASED, QUOTED, Page, Wiki
 
+PRESENTERS = (PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE)
 QUESTION = "what replaced flake8 and isort in python linting"
 
 PAGES = {
@@ -93,7 +101,7 @@ def scripted(*replies, seen=None):
     queue = list(replies)
 
     def chat(messages):
-        if messages[0]["content"] == PRESENT_PROMPT:
+        if messages[0]["content"] in PRESENTERS:
             return PRESENTED
         if seen is not None:
             seen.append(messages[-1]["content"])
@@ -297,7 +305,7 @@ class SlowSecondDigest(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if body["messages"][0]["content"] == PRESENT_PROMPT:
+        if body["messages"][0]["content"] in PRESENTERS:
             reply = PRESENTED
         else:
             type(self).steps += 1
@@ -440,7 +448,7 @@ class LabelledModel(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         type(self).labels.append(self.headers.get("x-pronis-taint"))
-        reply = PRESENTED if body["messages"][0]["content"] == PRESENT_PROMPT else STEP_1
+        reply = PRESENTED if body["messages"][0]["content"] in PRESENTERS else STEP_1
         self.send_response(200)
         self.end_headers()
         self.wfile.write(json.dumps({"choices": [{"message": {"content": reply}}]}).encode())

@@ -22,6 +22,7 @@ from research.synth import (
     ANGLES_PROMPT,
     MAX_ANGLES,
     PRESENT_PROMPT,
+    PRESENT_PROMPT_ONE_PLACE,
     SynthError,
     present_prompt,
     research,
@@ -29,6 +30,7 @@ from research.synth import (
 )
 from research.wiki import Wiki
 
+PRESENTERS = (PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE)
 QUESTION = "what replaced flake8 and isort in python linting"
 ANGLE_1 = "what is ruff and what does it replace"
 ANGLE_2 = "what are the limits of ruff compared with flake8 plugins"
@@ -77,7 +79,7 @@ class Model:
         if system == ANGLES_PROMPT:
             self.angle_calls += 1
             return self.angles_reply
-        if system.startswith(PRESENT_PROMPT):
+        if system.startswith(PRESENTERS):
             self.presents.append(messages)
             return json.dumps({"digest": "One merged answer.", "order": []})
         shown = messages[-1]["content"]
@@ -181,7 +183,8 @@ def test_each_angle_is_what_its_steps_ask_and_the_presenter_labels_every_report(
 def test_a_normal_prompt_has_no_angle_and_the_prompt_it_always_had():
     report = synth.PlaceReport("web", digest="d")
     messages, _ = present_prompt(QUESTION, [report])
-    assert messages[0]["content"] == PRESENT_PROMPT and "ANGLE" not in messages[1]["content"]
+    assert messages[0]["content"] == PRESENT_PROMPT_ONE_PLACE
+    assert "ANGLE" not in messages[1]["content"]
 
 
 def test_normal_depth_asks_no_angles_and_searches_the_question_once(make_server):
@@ -422,3 +425,21 @@ def test_one_site_alone_is_still_read_whole():
 
 def test_the_angles_ask_what_others_say_about_a_product():
     assert "reviews" in ANGLES_PROMPT and "comparisons" in ANGLES_PROMPT
+
+
+def test_a_single_place_digest_is_asked_to_answer_without_naming_the_place():
+    # Every lent or standalone run reads the web alone: "according to the web place" is noise.
+    one = present_prompt(QUESTION, [synth.PlaceReport("web", digest="d")])[0][0]["content"]
+    assert one == PRESENT_PROMPT_ONE_PLACE
+    assert "which place" not in one and "without naming a place" in one
+    # Several angles of one place are still one place.
+    angled = [synth.PlaceReport("web", digest="d", angle=a) for a in ("A", "B")]
+    angled_system = present_prompt(QUESTION, angled)[0][0]["content"]
+    assert angled_system.startswith(PRESENT_PROMPT_ONE_PLACE)
+
+
+def test_a_several_place_digest_keeps_saying_which_place_a_finding_comes_from():
+    many = [synth.PlaceReport("web", digest="d"), synth.PlaceReport("docs", digest="d")]
+    system = present_prompt(QUESTION, many)[0][0]["content"]
+    assert system == PRESENT_PROMPT
+    assert "saying which place a finding comes from" in system

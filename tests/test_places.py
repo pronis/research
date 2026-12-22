@@ -14,9 +14,16 @@ import pytest
 from research import synth
 from research.fetch import FetchedPage
 from research.local import LocalError
-from research.synth import PRESENT_PROMPT, SYSTEM_PROMPT, SynthError, research
+from research.synth import (
+    PRESENT_PROMPT,
+    PRESENT_PROMPT_ONE_PLACE,
+    SYSTEM_PROMPT,
+    SynthError,
+    research,
+)
 from research.wiki import Wiki
 
+PRESENTERS = (PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE)
 QUESTION = "how does the gateway start a research run"
 TEXT = {
     "code": "CODE-ONLY the gateway spawns the research CLI as a subprocess.",
@@ -38,7 +45,7 @@ class Model:
 
     def __call__(self, messages):
         self.calls.append(messages)
-        if messages[0]["content"] == PRESENT_PROMPT:
+        if messages[0]["content"] in PRESENTERS:
             if isinstance(self.present_reply, list):
                 return self.present_reply.pop(0)
             if self.present_reply is not None:
@@ -55,7 +62,7 @@ class Model:
         return [m[-1]["content"] for m in self.calls if m[0]["content"] == SYSTEM_PROMPT]
 
     def presents(self):
-        return [m[-1]["content"] for m in self.calls if m[0]["content"] == PRESENT_PROMPT]
+        return [m[-1]["content"] for m in self.calls if m[0]["content"] in PRESENTERS]
 
 
 @pytest.fixture(autouse=True)
@@ -86,7 +93,7 @@ def test_the_presenter_runs_last_and_sees_claims_never_sources(tmp_path):
 
     presents = model.presents()
     assert len(presents) == 1
-    assert model.calls[-1][0]["content"] == PRESENT_PROMPT
+    assert model.calls[-1][0]["content"] == PRESENT_PROMPT  # two places: the several-places prompt
     shown = presents[0]
     assert "code claim" in shown and "docs claim" in shown
     assert not any(text in shown for text in TEXT.values())

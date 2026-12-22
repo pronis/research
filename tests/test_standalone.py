@@ -6,7 +6,9 @@ The fake model server is the same shape as an OpenAI-compatible endpoint (OpenRo
 
 from __future__ import annotations
 
+import io
 import json
+import subprocess
 import sys
 from http.server import BaseHTTPRequestHandler
 
@@ -35,7 +37,10 @@ class ModelHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
-        answer = {"choices": [{"message": {"content": REPLY}, "finish_reason": "stop"}]}
+        if self.path == "/api/chat":  # Ollama's native reply shape
+            answer = {"message": {"content": REPLY}, "done_reason": "stop"}
+        else:
+            answer = {"choices": [{"message": {"content": REPLY}, "finish_reason": "stop"}]}
         self.wfile.write(json.dumps(answer).encode())
 
     def log_message(self, *args):
@@ -190,8 +195,59 @@ def test_run_lent_returns_a_result_larger_than_a_pipe_buffer(monkeypatch):
 def test_run_lent_kills_a_run_past_its_time(monkeypatch):
     monkeypatch.delenv(plugin.API_KEY_ENV, raising=False)
     hang = "import sys, time; print('progress: slow', file=sys.stderr, flush=True); time.sleep(60)"
-    out = plugin.run_lent([sys.executable, "-c", hang], 1, lambda text: None)
-    assert out == ""
+    with pytest.raises(subprocess.TimeoutExpired):
+        plugin.run_lent([sys.executable, "-c", hang], 1, lambda text: None)
+
+
+def test_a_failing_step_listener_does_not_end_the_run(monkeypatch):
+    monkeypatch.delenv(plugin.API_KEY_ENV, raising=False)
+    child = (
+        "import sys\nprint('progress: one', file=sys.stderr, flush=True)\n"
+        "print('progress: two', file=sys.stderr, flush=True)\nprint('{\"digest\": \"ok\"}')"
+    )
+    seen: list[str] = []
+
+    def listener(text: str) -> None:
+        seen.append(text)
+        raise RuntimeError("listener broke")
+
+    assert plugin.run_lent([sys.executable, "-c", child], 20, listener) == '{"digest": "ok"}\n'
+    assert seen == ["one", "two"]
+
+
+@pytest.mark.parametrize("with_listener", [True, False])
+def test_the_lent_child_gets_no_console_window_on_windows_only(monkeypatch, with_listener):
+    monkeypatch.delenv(plugin.API_KEY_ENV, raising=False)
+    monkeypatch.setattr(subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    seen: list[dict] = []
+
+    class Proc:
+        def __init__(self):
+            self.stdout = io.StringIO("{}")
+            self.stderr = io.StringIO("")
+
+        def wait(self):
+            return 0
+
+        def kill(self):
+            pass
+
+    def fake_popen(argv, **kwargs):
+        seen.append(kwargs)
+        return Proc()
+
+    def fake_run(argv, **kwargs):
+        seen.append(kwargs)
+        return subprocess.CompletedProcess(argv, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    listener = (lambda text: None) if with_listener else None
+    for platform, expected in (("win32", 0x08000000), ("linux", None)):
+        seen.clear()
+        monkeypatch.setattr(sys, "platform", platform)
+        plugin.run_lent(["x"], 5, listener)
+        assert seen and seen[0].get("creationflags") == expected
 
 
 def test_the_tool_passes_steps_to_the_engine_and_answers(monkeypatch):
@@ -247,3 +303,64 @@ def test_a_key_with_no_endpoint_is_refused_and_goes_nowhere(monkeypatch):
         synth.proxy_chat([{"role": "user", "content": "hi"}])
     assert KEY not in str(err.value)
     assert sent == []
+
+
+def test_standalone_registers_only_research_in_the_tool_registry():
+    # A fresh interpreter: the registry is process-global and the plugin reads the env on import.
+    import os
+    import subprocess
+
+    code = (
+        "from openjarvis.core.registry import ToolRegistry as R;"
+        "import research.plugin;"
+        "print(sorted(n for n in ('research','research_private','vault_find','vault_read')"
+        " if R.contains(n)))"
+    )
+    src = str(__import__("pathlib").Path(plugin.__file__).resolve().parents[1])
+
+    def names(standalone: bool) -> str:
+        env = {**os.environ, "PYTHONPATH": src}
+        env.pop("PRONIS_RESEARCH_STANDALONE", None)
+        if standalone:
+            env["PRONIS_RESEARCH_STANDALONE"] = "1"
+        done = subprocess.run(
+            [sys.executable, "-c", code], capture_output=True, text=True, env=env, check=True
+        )
+        return done.stdout.strip()
+
+    assert names(True) == "['research']"
+    assert names(False) == "['research', 'research_private', 'vault_find', 'vault_read']"
+
+
+def test_a_context_size_goes_to_ollamas_native_chat_as_num_ctx(make_server, monkeypatch):
+    with make_server(ModelHandler) as base:
+        monkeypatch.setenv(synth.PROXY_ENV, base)
+        monkeypatch.setenv(synth.API_KEY_ENV, KEY)
+        monkeypatch.setenv(synth.NUM_CTX_ENV, "16384")
+        reply = synth.proxy_chat([{"role": "user", "content": "hi"}])
+    call = ModelHandler.seen[0]
+    assert reply == REPLY
+    assert call["path"] == "/api/chat"
+    assert call["body"]["options"] == {"num_ctx": 16384}
+    assert call["body"]["stream"] is False
+
+
+def test_without_a_context_size_the_openai_endpoint_is_used_and_no_options_sent(
+    make_server, monkeypatch
+):
+    with make_server(ModelHandler) as base:
+        monkeypatch.setenv(synth.PROXY_ENV, base)
+        monkeypatch.setenv(synth.API_KEY_ENV, KEY)
+        monkeypatch.delenv(synth.NUM_CTX_ENV, raising=False)
+        synth.proxy_chat([{"role": "user", "content": "hi"}])
+    assert ModelHandler.seen[0]["path"] == "/v1/chat/completions"
+    assert "options" not in ModelHandler.seen[0]["body"]
+
+
+@pytest.mark.parametrize("bad", ["abc", "0", "-5"])
+def test_a_bad_context_size_is_refused_before_any_call(monkeypatch, bad):
+    monkeypatch.setenv(synth.PROXY_ENV, "http://127.0.0.1:9")
+    monkeypatch.setenv(synth.API_KEY_ENV, KEY)
+    monkeypatch.setenv(synth.NUM_CTX_ENV, bad)
+    with pytest.raises(synth.SynthError, match=synth.NUM_CTX_ENV):
+        synth.proxy_chat([{"role": "user", "content": "hi"}])

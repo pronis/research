@@ -151,10 +151,19 @@ def lent_argv(question: str, depth: str) -> list[str]:
             "--max-sources", str(LENT_SOURCES), "--", question]
 
 
+def _no_window() -> dict[str, Any]:
+    """Popen/run kwargs: on Windows the child gets no console window, as the app's engine
+    has none (a flashing terminal per research run otherwise)."""
+    if sys.platform == "win32":
+        return {"creationflags": subprocess.CREATE_NO_WINDOW}
+    return {}
+
+
 def run_lent(
     argv: list[str], timeout: float, on_progress: Callable[[str], None] | None = None
 ) -> str:
-    """The CLI's stdout; it prints one JSON object, `{"error": ...}` on failure.
+    """The CLI's stdout; it prints one JSON object, `{"error": ...}` on failure. A run past
+    ``timeout`` is killed and raises ``subprocess.TimeoutExpired``, with or without a listener.
 
     ``on_progress`` gets each step the CLI prints on stderr as it happens."""
     # A run on the person's own endpoint keeps the model they picked; context's `any-local`
@@ -168,14 +177,22 @@ def run_lent(
         child["PRONIS_RESEARCH_MODEL"] = LENT_MODEL
     if on_progress is None:
         done = subprocess.run(
-            argv, capture_output=True, text=True, timeout=timeout, env=child, check=False
+            argv, capture_output=True, text=True, timeout=timeout, env=child, check=False,
+            **_no_window(),
         )
         return done.stdout
     child[PROGRESS_ENV] = "1"
     proc = subprocess.Popen(  # noqa: S603
-        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=child
+        argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=child,
+        **_no_window(),
     )
-    timer = threading.Timer(timeout, proc.kill)
+    timed_out = threading.Event()
+
+    def _kill() -> None:
+        timed_out.set()
+        proc.kill()
+
+    timer = threading.Timer(timeout, _kill)
     timer.start()
     try:
         # The digest can pass a pipe's buffer (64 KiB on Linux, a few KB on Windows): stdout
@@ -185,7 +202,10 @@ def run_lent(
         drain.start()
         for line in proc.stderr:
             if line.startswith(PROGRESS_PREFIX):
-                on_progress(line.removeprefix(PROGRESS_PREFIX).strip())
+                try:
+                    on_progress(line.removeprefix(PROGRESS_PREFIX).strip())
+                except Exception:  # noqa: BLE001 -- a listener's failure must not end the run
+                    logger.warning("a research step listener failed", exc_info=True)
         drain.join()
         out = "".join(out_parts)
         proc.wait()
@@ -194,6 +214,9 @@ def run_lent(
         proc.kill()
         proc.stdout.close()
         proc.stderr.close()
+    if timed_out.is_set():
+        # As without a listener: the caller says "did not finish", never a cut-off result.
+        raise subprocess.TimeoutExpired(argv, timeout)
     return out
 
 
@@ -356,6 +379,15 @@ def start_run(
         raise
     except Exception as exc:  # noqa: BLE001 - a dead surface is one message, not a traceback
         raise ResearchToolError(f"surface at {url} did not take the run: {exc}") from exc
+
+
+def _owner_tool(name: str):
+    """Register a tool of the owner's own box: the private-vault ones. The app on its own
+    (`PRONIS_RESEARCH_STANDALONE`) has no vault, so they never register there; read when the
+    plugin is imported, which the engine does at launch, after the app set its environment."""
+    if os.environ.get(STANDALONE_ENV):
+        return lambda cls: cls
+    return ToolRegistry.register(name)
 
 
 @ToolRegistry.register("research")
@@ -601,7 +633,7 @@ class ResearchTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=message, success=False)
 
 
-@ToolRegistry.register("research_private")
+@_owner_tool("research_private")
 class PrivateResearchTool(ResearchTool):
     """Search the owner's private vault, only after the owner approves this call."""
 
@@ -702,7 +734,7 @@ def _pick_vault(roots: dict[str, Path] | None, params: dict) -> tuple[Path, str]
     return root, ""
 
 
-@ToolRegistry.register("vault_find")
+@_owner_tool("vault_find")
 class VaultFindTool(BaseTool):
     """Note names in the owner's vaults; of their text, only the map and folder descriptions."""
 
@@ -775,7 +807,7 @@ class VaultFindTool(BaseTool):
         return ToolResult(tool_name=self.tool_id, content=text, success=True)
 
 
-@ToolRegistry.register("vault_read")
+@_owner_tool("vault_read")
 class VaultReadTool(BaseTool):
     """One note of the owner's vaults, only after the owner approves this call."""
 
