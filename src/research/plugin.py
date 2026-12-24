@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -70,6 +71,12 @@ logger = logging.getLogger(__name__)
 # is what keeps them honest.
 #: `cli.MAX_QUESTION_CHARS`.
 MAX_QUESTION_CHARS = 500
+#: A question that is only a link: the run would answer what the page is, not what was asked.
+BARE_LINK = re.compile(r"(?:\S*://|www\.)\S+")
+BARE_LINK_REPLY = (
+    "Nothing started: the question was only a link. Call research again with the person's"
+    " whole question in their words, the link inside it."
+)
 #: `synth.DEFAULT_MAX_SOURCES` and `synth.MAX_SOURCES`.
 DEFAULT_SOURCES = 3
 MAX_SOURCES = 12
@@ -465,7 +472,9 @@ class ResearchTool(BaseTool):
                     "question": {
                         "type": "string",
                         "description": (
-                            f"The question to research, up to {MAX_QUESTION_CHARS} characters."
+                            f"The question to research, up to {MAX_QUESTION_CHARS} characters:"
+                            " the person's whole question in their words, with any link they"
+                            " gave inside it, never a link alone."
                         ),
                     },
                     "sources": {
@@ -522,6 +531,8 @@ class ResearchTool(BaseTool):
         question = str(params.get("question") or "").strip()
         if not question:
             return self._fail("no question given")
+        if BARE_LINK.fullmatch(question):
+            return self._fail(BARE_LINK_REPLY)
         if len(question) > MAX_QUESTION_CHARS:
             return self._fail(f"question is over {MAX_QUESTION_CHARS} characters")
         if self._for_someone_else():
@@ -596,8 +607,8 @@ class ResearchTool(BaseTool):
                 f"Researching {question!r} in"
                 f" {', '.join(where) if where else 'the places it matches'},"
                 f" up to {sources} sources each"
-                f" ({note}). It takes a few minutes; the finished page arrives here as a"
-                " panel and on the research page."
+                f" ({note}). It takes a few minutes; the answer then arrives in this talk"
+                " and its page on the research page."
             ),
             success=True,
             metadata={"ends_turn": True},

@@ -159,6 +159,16 @@ def test_an_empty_question_never_reaches_the_surface(tool):
     assert spy.questions == []
 
 
+def test_a_bare_link_is_sent_back_for_the_persons_question(tool):
+    # 2026-12-24: "how do I go for signing this? <gist>" reached the run as the link alone, so the
+    # page answered what the gist is, never how to sign it.
+    spy = Spy()
+    refused = tool(spy).execute(question=" https://gist.github.com/someone/4cc96f01be5b ")
+    assert not refused.success and "whole question" in refused.content
+    assert tool(spy).execute(question="how do I sign this? https://gist.github.com/someone/4cc9").success
+    assert spy.questions == ["how do I sign this? https://gist.github.com/someone/4cc9"]
+
+
 def test_no_installed_library_leaves_the_verdict_unknown(tmp_path: Path):
     assert capability("anything", skills_root=tmp_path / "absent") is None
 
