@@ -432,8 +432,9 @@ def test_someone_elses_research_is_web_only_unsaved_and_returns_findings(someone
     tool = _lent_tool(lent, tmp_path, started)
     result = tool.execute(question="star trek or star wars, which came first?", depth="extended")
 
+    assert "1. Star Trek aired in 1966. [1]" in result.content
+    assert "[1] https://a.example" in result.content
     assert result.success is True
-    assert "Star Trek aired in 1966. (https://a.example)" in result.content
     assert "ends_turn" not in (result.metadata or {})
     assert started.questions == []  # no background run, no wiki page
     argv, timeout = seen[0]
