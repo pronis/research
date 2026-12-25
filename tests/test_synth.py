@@ -510,3 +510,42 @@ def test_the_model_is_the_owners_pick_read_at_call_time(monkeypatch):
     monkeypatch.setenv("PRONIS_RESEARCH_MODEL", "  ")
     chat()
     assert sent == ["local", "shared/box/Qwen3.6-35B-A3B", "local"]
+
+
+class UsageHandler(ProxyHandler):
+    """Answers with the usage block llama-server and the cloud lanes send."""
+
+    def do_POST(self):  # noqa: N802
+        self.rfile.read(int(self.headers["Content-Length"]))
+        answer = {"choices": [{"message": {"content": "ok"}}],
+                  "usage": {"prompt_tokens": 1200, "completion_tokens": 34}}  # fmt: skip
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(answer).encode())
+
+
+def test_proxy_chat_adds_each_replys_tokens_to_the_runs_total(make_server, monkeypatch):
+    from research import synth
+
+    monkeypatch.setattr(synth, "_TOKENS", {"prompt": 0, "completion": 0})
+    with make_server(UsageHandler) as base_url:
+        for _ in range(2):
+            proxy_chat([{"role": "user", "content": "hi"}], base_url=base_url, token="t")
+    assert synth.tokens_used() == {"prompt": 2400, "completion": 68, "total": 2468}
+
+
+def test_a_lent_answer_cites_each_page_once_and_says_what_the_run_cost():
+    from research.plugin import lent_answer
+
+    text = lent_answer({
+        "digest": "D.",
+        "claims": [{"text": "A.", "url": "https://a.example", "quote": "a"},
+                   {"text": "B.", "url": None}, {"text": "C.", "url": "https://a.example"}],
+        "sources": [{"url": "https://a.example"}],
+        "tokens": {"prompt": 900, "completion": 100, "total": 1000},
+    })  # fmt: skip
+    assert text == (
+        "D.\n\nFindings:\n1. A. [1]\n2. B.\n3. C. [1]\n\nSources:\n[1] https://a.example"
+        "\n\nPages read: 1. Model tokens used: 1,000."
+    )

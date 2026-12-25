@@ -56,6 +56,7 @@ import ipaddress
 import json
 import re
 import sys
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -428,6 +429,30 @@ def progress(text: str) -> None:
         print(PROGRESS_PREFIX + " ".join(text.split()), file=sys.stderr, flush=True)
 
 
+#: Tokens every model call of this process spent, prompt and completion: one CLI run is one
+#: process, so `cli` reports the run's total (a friend asked how much a research cost).
+_TOKENS = {"prompt": 0, "completion": 0}
+_TOKENS_LOCK = threading.Lock()
+
+
+def tokens_used() -> dict[str, int]:
+    """What this process's model calls spent so far, as the models reported it."""
+    with _TOKENS_LOCK:
+        return {**_TOKENS, "total": _TOKENS["prompt"] + _TOKENS["completion"]}
+
+
+def _count_tokens(payload: Any) -> None:
+    usage = payload.get("usage") if isinstance(payload, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+    # The OpenAI shape, else Ollama's native counts; a reply that reports none adds nothing.
+    got = {"prompt": usage.get("prompt_tokens", payload.get("prompt_eval_count")),
+           "completion": usage.get("completion_tokens", payload.get("eval_count"))}
+    with _TOKENS_LOCK:
+        for key, value in got.items():
+            if isinstance(value, int) and value > 0:
+                _TOKENS[key] += value
+
+
 def proxy_chat(
     messages: list[dict[str, str]],
     *,
@@ -519,6 +544,8 @@ def proxy_chat(
             raise (SynthTimeout if slow else SynthError)(
                 f"context proxy at {base_url} did not answer: {exc}"
             ) from exc
+        if isinstance(payload, dict):
+            _count_tokens(payload)
         try:
             # Ollama's native reply: `message` at the top, `done_reason` for the finish.
             choice = (

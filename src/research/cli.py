@@ -46,6 +46,7 @@ from .synth import (
     ChatFn,
     proxy_chat,
     research,
+    tokens_used,
 )
 from .wiki import PARAPHRASED, QUOTED, Wiki, parse, render
 
@@ -244,6 +245,7 @@ def _ask(
         "depth": result.depth,
         "angles": result.angles,
         "dropped": result.dropped,
+        "tokens": tokens_used(),
     }
 
 
