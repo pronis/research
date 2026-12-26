@@ -285,7 +285,7 @@ def test_the_default_depth_is_normal(monkeypatch):
 
 # --- ask --no-save ----------------------------------------------------------------
 
-CLAIM_KEYS = {"text", "url", "quote", "rating"}
+CLAIM_KEYS = {"text", "url", "quote", "rating", "weak"}
 
 
 def _cli_ask(wiki, base, **kw):

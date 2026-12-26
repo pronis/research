@@ -124,6 +124,8 @@ DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "pron
 LENT_TIMEOUT_S = {"normal": 600.0, "extended": 1800.0}
 LENT_SOURCES = DEFAULT_SOURCES
 LENT_MAX_CLAIMS = 20
+#: Ends a finding in a lent answer that only blogs, forums or posts back.
+LENT_WEAK = " (weak source: a blog, forum or post; an opinion)"
 #: Cleared for a lent run: no step escalates to a cloud model whatever the owner's lane uses.
 #: `PRONIS_RESEARCH_MODEL` too: the new name is read first, so it would outvote the lent model.
 LENT_DROPPED_ENV = (
@@ -228,8 +230,13 @@ def run_lent(
 
 
 def lent_answer(result: dict[str, Any]) -> str:
-    """The digest, the findings citing their pages by number, then each page once
-    (the same text as context's `guest_research.answer`)."""
+    """The digest, the findings citing their pages by number, then each page once.
+
+    The same text as context's `guest_research.answer`, except that a finding only blogs,
+    forums or posts back ends with ``LENT_WEAK``: the digest calls those opinions, so the list
+    must not number them as plain findings. Context ignores the `weak` key it is sent, so
+    until it adds the same suffix its guest answer lists them unmarked.
+    """
     lines = [str(result.get("digest") or "").strip()]
     claims = [c for c in result.get("claims") or [] if isinstance(c, dict) and c.get("text")]
     # Each page is listed once and cited by number: a URL and a quote under every finding made
@@ -240,7 +247,8 @@ def lent_answer(result: dict[str, Any]) -> str:
         for n, claim in enumerate(claims[:LENT_MAX_CLAIMS], 1):
             url = claim.get("url")
             mark = f" [{cited.setdefault(url, len(cited) + 1)}]" if url else ""
-            lines.append(f"{n}. {claim['text']}{mark}")
+            weak = LENT_WEAK if claim.get("weak") else ""
+            lines.append(f"{n}. {claim['text']}{mark}{weak}")
     if cited:
         lines += ["", "Sources:", *(f"[{n}] {url}" for url, n in cited.items())]
     footer = [f"Pages read: {len(result.get('sources') or [])}."]

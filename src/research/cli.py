@@ -234,8 +234,8 @@ def _ask(
         try:
             rating.save(wiki.root, slug, result.source_ratings, result.claim_ratings.values())
             stored = rating.load(wiki.root, slug)
-        except rating.RatingsError as exc:
-            # The page is written already: a damaged rating file must not lose the answer.
+        except (rating.RatingsError, OSError) as exc:
+            # The page is written already: a damaged or unwritable file never loses the answer.
             warning = f"ratings not saved: {exc}"
     # The same bytes `Wiki.save` just wrote, committed at the path it wrote them
     # to: `ReviewDir` rooted one level up with the wiki's own directory name as
@@ -263,6 +263,7 @@ def _ask(
             {
                 "text": c.text, "url": c.source_url, "quote": c.quote,
                 "rating": stored["claims"].get(c.id, {}).get("label"),
+                "weak": bool(stored["claims"].get(c.id, {}).get("weak")),
             }
             for c in result.page.claims
         ],

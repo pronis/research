@@ -1060,14 +1060,24 @@ def present(
     ]
     rest = [claim_id for claim_id in ids if claim_id not in chosen]
     shown = [ids[claim_id] for claim_id in chosen + rest]
-    # Code, not the prompt: a weak claim is never in the model's digest as fact. It sorts
-    # after every other claim and the digest ends with it under its own heading.
+    # Code, not the prompt: a weak claim sorts after every other claim. The list under its own
+    # heading is added once the page has taken the claims (``weak_list``), not here.
     strong = [c for c in shown if c.id not in weak]
-    flagged = [c for c in shown if c.id in weak]
-    digest = digest.strip()
-    if flagged:
-        digest += WEAK_HEADING + "\n".join(f"- {c.text} ({c.source_url})" for c in flagged)
-    return digest, strong + flagged
+    return digest.strip(), strong + [c for c in shown if c.id in weak]
+
+
+def weak_list(
+    digest: str, claims: Sequence[Claim], weak: Collection[str], settled: Collection[str]
+) -> str:
+    """The digest ending with the weak claims the page took on this run, as opinions.
+
+    ``settled`` is the claims the page took (added, superseding or disputed): a duplicate or a
+    rejected claim is not new to the page and is not listed.
+    """
+    flagged = [c for c in claims if c.id in weak and c.id in settled]
+    if not flagged:
+        return digest
+    return digest + WEAK_HEADING + "\n".join(f"- {c.text} ({c.source_url})" for c in flagged)
 
 
 # --- which places a run reads, and when it stops reading one ------------------
@@ -1414,6 +1424,7 @@ def research(
         for claim in claims:
             if page.add(claim, on=on) in TAKEN:
                 settled.add(claim.id)
+    page.digest = weak_list(page.digest, claims, weak, settled)
     page.questions = sync_weak_questions(
         page.questions, [(c.id, c.text) for c in claims], weak, settled
     )

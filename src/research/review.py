@@ -67,12 +67,18 @@ class ReviewDir:
         """Write one file under `kind/relpath` and commit it as one pass.
 
         `also` names other files under `kind` (written by the caller already) that join the
-        same commit when they exist, so one undo covers a page and the files beside it.
+        same commit when they exist; one that is absolute or leaves `kind` raises ``ValueError``.
+        `restore` still puts back one path, so undoing the page leaves its sidecar as it is.
 
         Returns the short commit hash. A no-op write (content unchanged)
         still commits nothing new — `git commit` refuses an empty diff, so
         callers can write on every pass without checking first.
         """
+        base = (self.root / kind).resolve()
+        for name in also:
+            beside_path = (base / name).resolve()
+            if not name or Path(name).is_absolute() or not beside_path.is_relative_to(base):
+                raise ValueError(f"also: {name!r} must be a path inside {kind}/")
         path = self.root / kind / relpath
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)

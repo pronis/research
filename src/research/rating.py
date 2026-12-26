@@ -40,7 +40,9 @@ _GENERIC_SECOND_LEVELS = frozenset({"co", "com", "org", "net", "gov", "edu", "ac
 # Content words (4+ characters) say what a claim is about; the numbers and the negators
 # below say what it asserts, so two claims differing in either are never the same finding.
 _WORD = re.compile(r"[a-z0-9]{4,}")
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+# A number and the word right after it ("10 MB", "5 years", "40%"): 10 MB and 10 GB differ.
+_QUANTITY = re.compile(r"(\d+(?:[.,]\d+)*)\s*(%|[a-z]+)?")
+_THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
 _NEGATOR = re.compile(
     r"\b(?:not|no|never|without|cannot|nor|none|neither|ne|pas|aucune?|jamais|sans)\b"
     r"|\b\w+n['’]t\b"
@@ -187,11 +189,14 @@ def domain_of(url: str) -> str:
 
 
 def _matches(rule: Mapping[str, str], host: str, path: str) -> bool:
-    if "host" in rule and not (host == rule["host"] or host.endswith("." + rule["host"])):
+    """``host`` and ``path`` arrive lower-cased; a rule written in any case matches the same."""
+    if "host" in rule:
+        want = rule["host"].lower()
+        if not (host == want or host.endswith("." + want)):
+            return False
+    if "host_prefix" in rule and host.split(".")[0] != rule["host_prefix"].lower():
         return False
-    if "host_prefix" in rule and host.split(".")[0] != rule["host_prefix"]:
-        return False
-    return "path" not in rule or rule["path"] in path
+    return "path" not in rule or rule["path"].lower() in path
 
 
 def classify(url: str, rules: Rules) -> tuple[str, str]:
@@ -260,11 +265,31 @@ def words(text: str) -> frozenset[str]:
     return frozenset(_WORD.findall(text.lower()))
 
 
-def _asserts(text: str) -> tuple[frozenset[str], bool]:
-    """What a claim asserts beyond its topic: its numbers and whether it is negated."""
+@functools.cache
+def _unit_names() -> dict[str, str]:
+    """Every spelling of a unit to its first spelling in the ``[units]`` table."""
+    groups = tomllib.loads(DEFAULT_RULES.read_text())["units"]["groups"]
+    return {spelling: group[0] for group in groups for spelling in group}
+
+
+def _number(text: str) -> str:
+    """1,000 and 1000 and 1000.0 are one number; "3,5" is a decimal comma."""
+    plain = text.replace(",", "") if _THOUSANDS.fullmatch(text) else text.replace(",", ".")
+    return f"{float(plain):g}"
+
+
+def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
+    """What a claim asserts beyond its topic: its quantities, and whether it is negated.
+
+    A quantity is a number and, when the word after it is a known unit, that unit.
+    """
     low = text.lower().replace("’", "'")
-    numbers = frozenset(n.replace(",", ".") for n in _NUMBER.findall(low))
-    return numbers, bool(_NEGATOR.search(low))
+    units = _unit_names()
+    quantities = frozenset(
+        (_number(number), units.get(word, "") if word else "")
+        for number, word in _QUANTITY.findall(low)
+    )
+    return quantities, bool(_NEGATOR.search(low))
 
 
 def same_finding(a: str, b: str, threshold: float) -> bool:
@@ -365,24 +390,32 @@ def sync_weak_questions(
 ) -> list[str]:
     """The page's questions with one WEAK line per weak claim, refreshed in place.
 
+    A WEAK line written before claim ids existed (``WEAK: text — ...``) is matched by its
+    text and rewritten in the new form, so the two never sit side by side.
+
     ``claims`` is ``(id, text)`` of this run's claims. A claim no longer weak loses its
     line; a weak one keeps its place and gets its text refreshed; a new weak one is added at
     the end, but only when its id is in ``settled`` (the page took it: not a duplicate of a
     claim already seen, not rejected by a stronger one). A duplicate keeps whatever line
-    it had. Lines of other claims and all other questions are untouched.
+    it had, migrated if old. Lines of other claims and all other questions are untouched.
     """
     out = list(questions)
     for claim_id, text in claims:
         key = weak_key(claim_id)
-        at = [i for i, q in enumerate(out) if q.startswith(key)]
+        # The first commit wrote "WEAK: <text> — ..." with no id: it is this claim's line too.
+        old = f"{WEAK_PREFIX}: {text} — "
+        at = [i for i, q in enumerate(out) if q.startswith((key, old))]
+        legacy = [i for i in at if out[i].startswith(old)]
         if claim_id not in weak:
-            out = [q for q in out if not q.startswith(key)]
+            out = [q for i, q in enumerate(out) if i not in at]
+        elif claim_id in settled and at:
+            out[at[0]] = weak_question(claim_id, text)
+            out = [q for i, q in enumerate(out) if i == at[0] or i not in at]
         elif claim_id in settled:
-            if at:
-                out[at[0]] = weak_question(claim_id, text)
-                out = [q for i, q in enumerate(out) if i == at[0] or i not in at]
-            else:
-                out.append(weak_question(claim_id, text))
+            out.append(weak_question(claim_id, text))
+        elif legacy:  # a duplicate keeps its line, but an old-form one is rewritten
+            out[legacy[0]] = weak_question(claim_id, text)
+            out = [q for i, q in enumerate(out) if i == legacy[0] or i not in legacy]
     return out
 
 
@@ -405,15 +438,27 @@ def _locked(path: Path) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def _strength(claim: Mapping[str, Any]) -> tuple[bool, int]:
+    return not claim["weak"], len(claim["corroborators"])
+
+
 def save(
     wiki_root: Path, slug: str, sources: Iterable[SourceRating], claims: Iterable[ClaimRating]
 ) -> None:
-    """Merge into the page's file: an older run's sources and claims stay."""
+    """Merge into the page's file: an older run's sources and claims stay.
+
+    A claim already stored is replaced only by a rating at least as strong (not weak, then
+    more other sites backing it): a re-ask that read fewer sources must not turn the label
+    a duplicate already carries into a weaker one.
+    """
     path = ratings_path(wiki_root, slug)
     with _locked(path):
         stored = load(wiki_root, slug)
         stored["sources"] |= {s.url: s.to_json() for s in sources}
-        stored["claims"] |= {c.claim_id: c.to_json() for c in claims}
+        for c in claims:
+            new, was = c.to_json(), stored["claims"].get(c.claim_id)
+            if was is None or _strength(new) >= _strength(was):
+                stored["claims"][c.claim_id] = new
         tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
         try:
             tmp.write_text(json.dumps(stored, indent=1, sort_keys=True))
