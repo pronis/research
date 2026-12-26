@@ -1,0 +1,266 @@
+# How research sorts a source by who published it, from its link alone.
+#
+# Kinds: primary (a standard, paper, government or statistics body, the vendor's or
+# project's own documentation), secondary (news, encyclopedia), tertiary (blog, forum,
+# social post, AI-written wiki, content farm). A source no rule matches is "unrated".
+#
+# The first rule that matches wins, and your own file (PRONIS_RESEARCH_SOURCE_RULES) is
+# read before this one, so a rule of yours overrides it. A rule has `kind` and any of:
+#   host         the site or one of its subdomains ("gov" matches every .gov site)
+#   host_prefix  the first label of the host ("docs" matches docs.python.org)
+#   path         a piece of the URL path
+# A rule with several of them needs all of them.
+
+[settings]
+# Two claims are the same finding when this share of their words match (0 to 1).
+similar = 0.6
+# A source published more than this many years before it was read is shown as old.
+old_years = 5
+# A claim backed only by sources of these kinds is flagged, not stated as fact.
+weak_kinds = ["tertiary"]
+
+# Specific rules first: a path or a subdomain inside a site that is otherwise rated higher.
+[[rule]]
+kind = "tertiary"
+host = "github.com"
+path = "/issues/"
+
+[[rule]]
+kind = "tertiary"
+host = "github.com"
+path = "/discussions/"
+
+[[rule]]
+kind = "tertiary"
+host = "gist.github.com"
+
+[[rule]]
+kind = "tertiary"
+host = "linkedin.com"
+
+[[rule]]
+kind = "primary"
+host = "github.com"
+
+[[rule]]
+kind = "primary"
+host = "raw.githubusercontent.com"
+
+[[rule]]
+kind = "tertiary"
+host = "deepwiki.com"
+
+[[rule]]
+kind = "tertiary"
+host = "grokipedia.com"
+
+[[rule]]
+kind = "tertiary"
+host_prefix = "blog"
+
+[[rule]]
+kind = "tertiary"
+path = "/blog/"
+
+[[rule]]
+kind = "tertiary"
+host = "blog"
+
+[[rule]]
+kind = "primary"
+host_prefix = "docs"
+
+[[rule]]
+kind = "primary"
+host_prefix = "developer"
+
+[[rule]]
+kind = "primary"
+host_prefix = "developers"
+
+[[rule]]
+kind = "primary"
+path = "/docs/"
+
+# Standards, papers, government and statistics.
+[[rule]]
+kind = "primary"
+host = "gov"
+
+[[rule]]
+kind = "primary"
+host = "gov.uk"
+
+[[rule]]
+kind = "primary"
+host = "int"
+
+[[rule]]
+kind = "primary"
+host = "europa.eu"
+
+[[rule]]
+kind = "primary"
+host = "arxiv.org"
+
+[[rule]]
+kind = "primary"
+host = "doi.org"
+
+[[rule]]
+kind = "primary"
+host = "ietf.org"
+
+[[rule]]
+kind = "primary"
+host = "rfc-editor.org"
+
+[[rule]]
+kind = "primary"
+host = "w3.org"
+
+[[rule]]
+kind = "primary"
+host = "iso.org"
+
+[[rule]]
+kind = "primary"
+host = "nature.com"
+
+[[rule]]
+kind = "primary"
+host = "science.org"
+
+[[rule]]
+kind = "primary"
+host = "acm.org"
+
+[[rule]]
+kind = "primary"
+host = "ieee.org"
+
+[[rule]]
+kind = "primary"
+host = "springer.com"
+
+[[rule]]
+kind = "primary"
+host = "python.org"
+
+[[rule]]
+kind = "primary"
+host = "pypi.org"
+
+[[rule]]
+kind = "primary"
+host = "readthedocs.io"
+
+[[rule]]
+kind = "primary"
+host = "readthedocs.org"
+
+# News and encyclopedias.
+[[rule]]
+kind = "secondary"
+host = "wikipedia.org"
+
+[[rule]]
+kind = "secondary"
+host = "britannica.com"
+
+[[rule]]
+kind = "secondary"
+host = "reuters.com"
+
+[[rule]]
+kind = "secondary"
+host = "apnews.com"
+
+[[rule]]
+kind = "secondary"
+host = "bbc.com"
+
+[[rule]]
+kind = "secondary"
+host = "bbc.co.uk"
+
+[[rule]]
+kind = "secondary"
+host = "nytimes.com"
+
+[[rule]]
+kind = "secondary"
+host = "theguardian.com"
+
+[[rule]]
+kind = "secondary"
+host = "arstechnica.com"
+
+[[rule]]
+kind = "secondary"
+host = "wired.com"
+
+[[rule]]
+kind = "secondary"
+host = "lemonde.fr"
+
+# Forums, social, and hosted blogs.
+[[rule]]
+kind = "tertiary"
+host = "medium.com"
+
+[[rule]]
+kind = "tertiary"
+host = "substack.com"
+
+[[rule]]
+kind = "tertiary"
+host = "dev.to"
+
+[[rule]]
+kind = "tertiary"
+host = "hashnode.dev"
+
+[[rule]]
+kind = "tertiary"
+host = "blogspot.com"
+
+[[rule]]
+kind = "tertiary"
+host = "wordpress.com"
+
+[[rule]]
+kind = "tertiary"
+host = "reddit.com"
+
+[[rule]]
+kind = "tertiary"
+host = "ycombinator.com"
+
+[[rule]]
+kind = "tertiary"
+host = "stackoverflow.com"
+
+[[rule]]
+kind = "tertiary"
+host = "stackexchange.com"
+
+[[rule]]
+kind = "tertiary"
+host = "quora.com"
+
+[[rule]]
+kind = "tertiary"
+host = "x.com"
+
+[[rule]]
+kind = "tertiary"
+host = "twitter.com"
+
+[[rule]]
+kind = "tertiary"
+host = "facebook.com"
+
+[[rule]]
+kind = "tertiary"
+host = "youtube.com"
