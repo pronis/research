@@ -5,11 +5,12 @@
 # social post, AI-written wiki, content farm). A source no rule matches is "unrated".
 #
 # The first rule that matches wins, and your own file (PRONIS_RESEARCH_SOURCE_RULES) is
-# read before this one, so a rule of yours overrides it. Rules here run a host with a path
-# or a first label first (github.com with "/issues/", python.org with "blog."), then known hosts, and last the rules that read only a
-# path or the first label of a host ("/docs/", "docs.*"), so a word in an address never
-# overrules a host listed above it. A blog host's "/docs/" page is still a blog. Matching
-# ignores case. A rule has `kind` and any of:
+# read before this one, so a rule of yours overrides it. Rules here run in this order: a
+# blog address ("blog.*", github.blog) first, with the few hosts whose blog is the project's
+# own word listed just above it; then a host with a path (github.com with "/issues/"); then
+# known hosts; and last the rules that read only a path or the first label of a host
+# ("/docs/", "docs.*"), so a word in an address never overrules a host listed above it.
+# A blog's "/docs/" page is still a blog. Matching ignores case. A rule has `kind` and any of:
 #   host         the site or one of its subdomains ("gov" matches every .gov site)
 #   host_prefix  the first label of the host ("docs" matches docs.python.org)
 #   path         a piece of the URL path
@@ -23,13 +24,29 @@ old_years = 5
 # A claim backed only by sources of these kinds is flagged, not stated as fact.
 weak_kinds = ["tertiary"]
 
-# A vendor's blog on a host whose documentation is primary: the company's marketing, not its documentation.
+# A host whose "blog." subdomain is the institution speaking, not a company's marketing:
+# listed here by name, above the blog rule. Every other blog subdomain is tertiary, even on a
+# host whose documentation is primary (blog.python.org, blog.github.com, blog.pypi.org).
 [[rule]]
-kind = "tertiary"
-host = "python.org"
+kind = "primary"
+host = "europa.eu"
 host_prefix = "blog"
 
-# A path inside a site that is otherwise rated higher: threads and pull requests are people talking, not the project's word.
+# A blog by its address: the first label of a host ("blog.example.org") or a blog-only host.
+[[rule]]
+kind = "tertiary"
+host_prefix = "blog"
+
+[[rule]]
+kind = "tertiary"
+host = "github.blog"
+
+[[rule]]
+kind = "tertiary"
+host = "stackoverflow.blog"
+
+# A path inside a site that is otherwise rated higher: threads and pull requests are people
+# talking, not the project's word.
 [[rule]]
 kind = "tertiary"
 host = "github.com"
@@ -49,7 +66,9 @@ path = "/discussions/"
 kind = "tertiary"
 host = "gist.github.com"
 
-# Forums, social, hosted blogs and user content: anyone can publish there. Vendor blogs are tertiary on purpose (a launch post argues for the product), so the tertiary hosts and blog addresses come before the primary hosts below.
+# Forums, social, hosted blogs and user content: anyone can publish there. Vendor blogs are
+# tertiary on purpose (a launch post argues for the product), so the tertiary hosts and blog
+# addresses come before the primary hosts below.
 [[rule]]
 kind = "tertiary"
 host = "linkedin.com"
@@ -236,7 +255,8 @@ host = "readthedocs.io"
 kind = "primary"
 host = "readthedocs.org"
 
-# Universities: papers and course pages are real, but a student's page there is not the institution speaking.
+# Universities: papers and course pages are real, but a student's page there is not the
+# institution speaking.
 [[rule]]
 kind = "secondary"
 host = "edu"
@@ -290,17 +310,18 @@ host = "wired.com"
 kind = "secondary"
 host = "lemonde.fr"
 
-# A blog by its address alone: the first label of a host ("blog.example.org") or a path. After every host above, so blog.europa.eu goes by europa.eu and a government or encyclopedia page whose path says "blog" keeps its host's kind.
-[[rule]]
-kind = "tertiary"
-host_prefix = "blog"
-
-# A blog by its path alone: after every host above, so a government or encyclopedia page whose path says "blog" keeps its host's kind.
+# A blog by its path alone: after every host above, so a government or encyclopedia page whose
+# path says "blog" keeps its host's kind.
 [[rule]]
 kind = "tertiary"
 path = "/blog/"
 
-# A vendor's or project's own documentation, by its address. Last, so no host above is overruled by a word in its URL.
+[[rule]]
+kind = "tertiary"
+path = "/blogs/"
+
+# A vendor's or project's own documentation, by its address. Last, so no host above is overruled
+# by a word in its URL.
 [[rule]]
 kind = "primary"
 host_prefix = "docs"
@@ -352,4 +373,10 @@ groups = [
 symbols = { "$" = "usd", "€" = "eur", "£" = "gbp" }
 # Words that scale the number before them. A one-letter one counts only written against the
 # number ("10m"); "10 m" is metres.
-magnitudes = { thousand = 1000, k = 1000, million = 1000000, m = 1000000, billion = 1000000000, bn = 1000000000 }
+[units.magnitudes]
+thousand = 1000
+k = 1000
+million = 1000000
+m = 1000000
+billion = 1000000000
+bn = 1000000000

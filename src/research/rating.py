@@ -17,12 +17,13 @@ import ipaddress
 import json
 import os
 import re
+import sys
 import tomllib
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -46,9 +47,12 @@ _WORD = re.compile(r"[a-z0-9]{4,}")
 # magnitude ("million") and a unit ("MB/s", "year", "°c"), joined by a space or a hyphen.
 _QUANTITY = re.compile(
     r"(?P<sym>[$€£])?\s?(?P<neg>(?<!\w)-)?(?P<num>\d+(?:[.,]\d+)*)"
+    r"(?:\s?(?P<tsym>[$€£]))?"
     r"(?:(?P<gap1>[\s-])?(?P<w1>%|°?[a-z]+(?:/[a-z]+)?)(?:[\s-](?P<w2>°?[a-z]+(?:/[a-z]+)?))?)?"
 )
 _THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
+# One dot then exactly three digits, no leading zero: a thousands group or a decimal, by locale.
+_LONE_GROUP = re.compile(r"[1-9]\d{0,2}\.\d{3}")
 _NEGATOR = re.compile(
     r"\b(?:not|no|never|without|cannot|nor|none|neither|ne|pas|aucune?|jamais|sans)\b"
     r"|\b\w+n['’]t\b"
@@ -311,6 +315,8 @@ def _decimal(text: str) -> Decimal | None:
     more dots, or commas that are not thousands, are not a quantity: the caller keeps the
     raw text and compares it exactly.
     """
+    if _LONE_GROUP.fullmatch(text):
+        return None  # "1.000" is one or a thousand by locale: kept as written, never equated
     if _THOUSANDS.fullmatch(text):
         plain = text.replace(",", "")
     elif "." in text and "," in text:
@@ -349,12 +355,17 @@ def _quantity(m: re.Match[str]) -> tuple[str, str]:
         unit = "/".join(names.get(part, part) for part in word.split("/"))
     else:
         unit = names.get(word, "")
-    if m["sym"] and not unit:
-        unit = table["symbols"][m["sym"]]
+    symbol = m["sym"] or m["tsym"]
+    if symbol and not unit:
+        unit = table["symbols"][symbol]
     if value is None:
         return ("-" if m["neg"] else "") + m["num"], unit
-    value = -value * scale if m["neg"] else value * scale
-    return format(value.normalize(), "f"), unit
+    # The default context keeps 28 digits and would round a longer number: widen it to the
+    # digits written plus the magnitude's.
+    with localcontext() as ctx:
+        ctx.prec = len(m["num"]) + 20
+        value = -value * scale if m["neg"] else value * scale
+        return format(value.normalize(), "f"), unit
 
 
 def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
@@ -565,12 +576,23 @@ def save(
             tmp.unlink(missing_ok=True)
 
 
-_CLAIM_KEYS = ("weak", "corroborators", "label")
-_SOURCE_KEYS = ("url", "kind")
+# Each stored entry's keys and the type a reader needs of each.
+_CLAIM_KEYS = {"weak": bool, "corroborators": list, "label": str}
+_SOURCE_KEYS = {"url": str, "kind": str}
+
+
+def _entry_ok(entry: object, keys: Mapping[str, type]) -> bool:
+    return isinstance(entry, dict) and all(
+        isinstance(entry.get(key), kind) for key, kind in keys.items()
+    )
 
 
 def load(wiki_root: Path, slug: str) -> dict[str, dict[str, Any]]:
-    """The page's stored ratings; a corrupt file raises ``RatingsError``, never reads as empty."""
+    """The page's stored ratings; a corrupt file raises ``RatingsError``, never reads as empty.
+
+    An entry that is damaged on its own (a key missing, a value of the wrong type) is dropped
+    with one notice on stderr, so a single hand edit never hides a whole page's labels.
+    """
     path = ratings_path(wiki_root, slug)
     if not path.exists():
         return {"sources": {}, "claims": {}}
@@ -578,12 +600,16 @@ def load(wiki_root: Path, slug: str) -> dict[str, dict[str, Any]]:
         data = json.loads(path.read_text())
         if not (isinstance(data["sources"], dict) and isinstance(data["claims"], dict)):
             raise TypeError("sources and claims must be objects")
+        dropped = []
         for part, keys in (("claims", _CLAIM_KEYS), ("sources", _SOURCE_KEYS)):
-            for name, entry in data[part].items():
-                if not isinstance(entry, dict) or not set(keys) <= set(entry):
-                    raise TypeError(f"{part} entry {name!r} lacks one of {keys}")
+            for name in [n for n, e in data[part].items() if not _entry_ok(e, keys)]:
+                del data[part][name]
+                dropped.append(f"{part[:-1]} {name}")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RatingsError(f"{path}: unreadable rating file ({exc})") from exc
+    if dropped:
+        # A hand edit costs its own entry, not the page's labels; the next ask re-rates it.
+        print(f"{path}: dropped unreadable rating entries: {', '.join(dropped)}", file=sys.stderr)
     return data
 
 
