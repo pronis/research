@@ -300,6 +300,14 @@ def test_a_currency_symbol_after_the_number_is_the_same_quantity(a, b):
 
 
 @pytest.mark.parametrize(
+    "text, quantities",
+    [("Buy 2 €5 items", {("2", ""), ("5", "eur")}), ("10 $20", {("10", ""), ("20", "usd")})],
+)
+def test_a_symbol_before_the_next_number_stays_with_that_number(text, quantities):
+    assert set(rating._asserts(text)[0]) == quantities
+
+
+@pytest.mark.parametrize(
     "text, other", [("1.000 items", "1 items"), ("1.000 users", "1000 users"), ("2.500 b", "2.5 b")]
 )
 def test_a_lone_dot_with_three_digits_is_ambiguous_and_kept_as_written(text, other):

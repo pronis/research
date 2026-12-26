@@ -47,7 +47,7 @@ _WORD = re.compile(r"[a-z0-9]{4,}")
 # magnitude ("million") and a unit ("MB/s", "year", "°c"), joined by a space or a hyphen.
 _QUANTITY = re.compile(
     r"(?P<sym>[$€£])?\s?(?P<neg>(?<!\w)-)?(?P<num>\d+(?:[.,]\d+)*)"
-    r"(?:\s?(?P<tsym>[$€£]))?"
+    r"(?:\s?(?P<tsym>[$€£])(?!\d))?"
     r"(?:(?P<gap1>[\s-])?(?P<w1>%|°?[a-z]+(?:/[a-z]+)?)(?:[\s-](?P<w2>°?[a-z]+(?:/[a-z]+)?))?)?"
 )
 _THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
