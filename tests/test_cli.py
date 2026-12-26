@@ -167,7 +167,10 @@ def test_ask_commits_the_page_through_review_dir(make_server, tmp_path):
 
     changes = ReviewDir(wiki.root.parent).since("1970-01-01")
     assert "wiki" in changes
-    assert changes["wiki"][0].paths == (f"wiki/{result['slug']}.md",)
+    assert set(changes["wiki"][0].paths) == {
+        f"wiki/{result['slug']}.md",
+        f"wiki/.ratings/{result['slug']}.json",
+    }, "the page and its ratings are one commit, so one undo covers both"
 
 
 def test_ask_commits_the_page_itself_never_a_second_copy_of_it(make_server, tmp_path):
@@ -189,7 +192,7 @@ def test_ask_commits_the_page_itself_never_a_second_copy_of_it(make_server, tmp_
     assert on_disk == strip_ratings(result["markdown"])
 
     tracked = ReviewDir(wiki.root.parent).since("1970-01-01")["wiki"][0].paths
-    assert tracked == (f"wiki/{result['slug']}.md",)
+    assert f"wiki/{result['slug']}.md" in tracked
 
 
 def test_ask_caps_the_question_at_500_characters_as_an_error_not_a_truncation(tmp_path):
@@ -441,3 +444,27 @@ def test_each_run_is_its_own_task_for_the_cloud_caps(tmp_path, monkeypatch):
     ids = [json.loads(line)["id"] for line in cli.RUNS.read_text().splitlines()][::2][-2:]
     assert tasks == [f"research-{i}" for i in ids] and tasks[0] != tasks[1]
     assert synth.RUN_TASK.get() == "research"
+
+
+# --- a damaged rating file never costs the answer or the page -----------------------
+
+
+def test_a_corrupt_rating_file_makes_show_and_ask_warn_instead_of_crash(
+    make_server, tmp_path, capsys
+):
+    wiki = Wiki(tmp_path / "review" / "wiki")
+    with make_server(WebHandler) as base_url:
+        first = _ask(wiki, base_url)
+        sidecar = wiki.root / ".ratings" / f"{first['slug']}.json"
+        assert sidecar.exists(), "the run stored its ratings"
+        sidecar.write_text("{not json")
+
+        shown = cmd_show(wiki, first["slug"])
+        assert shown["warning"].startswith("ratings not shown")
+        assert "uncorroborated" not in shown["markdown"]
+        assert shown["panel"] and shown["title"]
+
+        again = _ask(wiki, base_url)
+    assert again["warning"].startswith("ratings not saved"), "the answer still came back"
+    assert again["markdown"] and wiki.path(first["slug"]).exists()
+    assert "ratings not" in capsys.readouterr().err, "and the reader is told on stderr"

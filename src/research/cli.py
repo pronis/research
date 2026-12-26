@@ -92,6 +92,14 @@ def _labels(stored: dict[str, Any]) -> dict[str, str]:
     return {cid: c["label"] for cid, c in stored["claims"].items()}
 
 
+def _warned(shown: dict[str, Any], warning: str | None) -> dict[str, Any]:
+    """The page still shows without its ratings; the reader is told why, never left guessing."""
+    if warning:
+        print(warning, file=sys.stderr)
+        shown["warning"] = warning
+    return shown
+
+
 def cmd_list(wiki: Wiki) -> dict[str, Any]:
     pages = [
         {
@@ -118,14 +126,15 @@ def cmd_show(wiki: Wiki, slug: str) -> dict[str, Any]:
     if slug not in wiki.slugs():
         raise ValueError(f"no such page: {slug!r}")
     page = wiki.load(slug)
-    stored = rating.load(wiki.root, slug)
-    return {
+    stored, warning = rating.load_or_warn(wiki.root, slug)
+    shown = {
         "slug": page.slug,
         "title": page.title,
         "updated": page.updated,
         "panel": panel(page, ratings=_labels(stored)),
         "markdown": rating.annotate_markdown(wiki.path(slug).read_text(), stored),
     }
+    return _warned(shown, warning)
 
 
 def cmd_ask(
@@ -220,18 +229,27 @@ def _ask(
         "sources": {s.url: s.to_json() for s in result.source_ratings},
         "claims": {k: v.to_json() for k, v in result.claim_ratings.items()},
     }
+    warning = None
     if wiki is not None:
-        rating.save(wiki.root, slug, result.source_ratings, result.claim_ratings.values())
-        stored = rating.load(wiki.root, slug)
+        try:
+            rating.save(wiki.root, slug, result.source_ratings, result.claim_ratings.values())
+            stored = rating.load(wiki.root, slug)
+        except rating.RatingsError as exc:
+            # The page is written already: a damaged rating file must not lose the answer.
+            warning = f"ratings not saved: {exc}"
     # The same bytes `Wiki.save` just wrote, committed at the path it wrote them
     # to: `ReviewDir` rooted one level up with the wiki's own directory name as
     # the kind resolves to `Wiki.path(slug)` exactly. Writing them again is a
     # no-op the git add then picks up, and no second copy of the page exists.
     if wiki is not None:
         ReviewDir(wiki.root.parent).write(
-            wiki.root.name, f"{slug}.md", markdown, note=f"ask: {question}"
+            wiki.root.name,
+            f"{slug}.md",
+            markdown,
+            note=f"ask: {question}",
+            also=(f".ratings/{slug}.json",),
         )
-    return {
+    shown = {
         "slug": slug,
         "title": result.page.title,
         "updated": result.page.updated,
@@ -268,6 +286,7 @@ def _ask(
         "dropped": result.dropped,
         "tokens": tokens_used(),
     }
+    return _warned(shown, warning)
 
 
 def _places(text: str) -> list[str]:

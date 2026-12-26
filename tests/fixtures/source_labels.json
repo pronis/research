@@ -1,0 +1,155 @@
+{
+ "about": "Source links from pages a real run stored (var/review/wiki, read-only), each kind labelled by hand BEFORE the classifier was run on them. `set` says whether the page's run was one the rules were written from (`same run`, weaker evidence: the links were not in the rule tests but the page was seen) or not (`unseen run`).",
+ "rows": [
+  {
+   "run": "convert-html-to-markdown-in-python",
+   "url": "https://github.com/matthewwithanm/python-markdownify",
+   "label": "primary",
+   "set": "unseen run"
+  },
+  {
+   "run": "convert-html-to-markdown-in-python",
+   "url": "https://pypi.org/project/markdownify/",
+   "label": "primary",
+   "set": "unseen run"
+  },
+  {
+   "run": "convert-html-to-markdown-in-python",
+   "url": "https://pypi.org/project/pyhtml2md/",
+   "label": "primary",
+   "set": "unseen run"
+  },
+  {
+   "run": "how-does-the-guest-door-check-identity",
+   "url": "https://chekin.com/en/blog/key-benefits-of-hotel-self-check-in-systems/",
+   "label": "tertiary",
+   "set": "unseen run"
+  },
+  {
+   "run": "how-does-the-guest-door-check-identity",
+   "url": "https://help.hospitable.com/en/articles/9360903-guest-portal",
+   "label": "primary",
+   "set": "unseen run"
+  },
+  {
+   "run": "how-does-the-guest-door-check-identity",
+   "url": "https://vikey.it/en/how-self-check-in-works/online-check-in/",
+   "label": "tertiary",
+   "set": "unseen run"
+  },
+  {
+   "run": "how-does-the-guest-door-check-identity",
+   "url": "https://www.akia.com/platform/digital-check-in",
+   "label": "tertiary",
+   "set": "unseen run"
+  },
+  {
+   "run": "how-does-the-guest-door-check-identity",
+   "url": "https://www.amanogroup.com/en/online-check-in",
+   "label": "tertiary",
+   "set": "unseen run"
+  },
+  {
+   "run": "https-gist-github-com-dexhorthy",
+   "url": "https://gist.github.com/dexhorthy/4cc96f01be5b1208519e75dad250a948",
+   "label": "tertiary",
+   "set": "unseen run"
+  },
+  {
+   "run": "https-gist-github-com-dexhorthy",
+   "url": "https://man7.org/linux/man-pages/man7/unix.7.html",
+   "label": "primary",
+   "set": "unseen run"
+  },
+  {
+   "run": "https-gist-github-com-dexhorthy",
+   "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization",
+   "label": "primary",
+   "set": "unseen run"
+  },
+  {
+   "run": "https-gist-github-com-dexhorthy",
+   "url": "https://www.linkedin.com/posts/dexterihorthy_yet-another-deep-dive-on-the-no-slop-manifesto-activity-7533998503937671168-8bNn",
+   "label": "tertiary",
+   "set": "unseen run"
+  },
+  {
+   "run": "what-is-the-d-bus-requestname",
+   "url": "https://raw.githubusercontent.com/albfan/systemd-ubuntu-with-dbus/master/man/sd_bus_request_name.html",
+   "label": "secondary",
+   "set": "unseen run"
+  },
+  {
+   "run": "how-to-make-an-aligned-ai",
+   "url": "https://alignai.org/",
+   "label": "tertiary",
+   "set": "same run"
+  },
+  {
+   "run": "how-to-make-an-aligned-ai",
+   "url": "https://openai.com/safety/how-we-think-about-safety-alignment/",
+   "label": "primary",
+   "set": "same run"
+  },
+  {
+   "run": "penetration-testing-and-osint",
+   "url": "https://github.com/Rishi7714/vapt-osint-recon-notes",
+   "label": "tertiary",
+   "set": "same run"
+  },
+  {
+   "run": "what-are-the-key-benchmarks",
+   "url": "https://arxiv.org/html/2510.02418v2",
+   "label": "primary",
+   "set": "same run"
+  },
+  {
+   "run": "what-are-the-key-benchmarks",
+   "url": "https://browser-use.com/posts/ai-browser-agent-benchmark",
+   "label": "tertiary",
+   "set": "same run"
+  },
+  {
+   "run": "what-are-the-key-benchmarks",
+   "url": "https://www.langchain.com/resources/llm-evaluation-metrics",
+   "label": "tertiary",
+   "set": "same run"
+  },
+  {
+   "run": "what-is-openjarvis",
+   "url": "https://dataconomy.com/2026/03/16/openjarvis-local-first-ai-agents-that-run-entirely-on-device/",
+   "label": "tertiary",
+   "set": "same run"
+  },
+  {
+   "run": "what-is-openjarvis",
+   "url": "https://neurotechnus.com/2026/03/13/local-first-ai-agents-openjarvis/",
+   "label": "tertiary",
+   "set": "same run"
+  },
+  {
+   "run": "what-is-openjarvis",
+   "url": "https://open-jarvis.github.io/OpenJarvis/",
+   "label": "primary",
+   "set": "same run"
+  },
+  {
+   "run": "what-is-the-meaning-of-life",
+   "url": "https://en.wikipedia.org/wiki/Meaning_of_life",
+   "label": "secondary",
+   "set": "same run"
+  },
+  {
+   "run": "what-is-the-meaning-of-life",
+   "url": "https://en.wikipedia.org/wiki/What_is_the_meaning_of_life",
+   "label": "secondary",
+   "set": "same run"
+  },
+  {
+   "run": "what-is-the-meaning-of-life",
+   "url": "https://grokipedia.com/page/destiny_freedom_and_the_soul_what_is_the_meaning_of_life_(book",
+   "label": "tertiary",
+   "set": "same run"
+  }
+ ]
+}

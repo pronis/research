@@ -19,6 +19,7 @@ from research.rating import (
     SECONDARY,
     TERTIARY,
     UNRATED,
+    RatingsError,
     RulesError,
     annotate_markdown,
     classify,
@@ -32,6 +33,7 @@ from research.rating import (
     ratings_path,
     same_finding,
     save,
+    weak_key,
     weak_question,
 )
 from research.synth import PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE, WEAK_MARK, research
@@ -131,7 +133,7 @@ def test_a_year_in_the_link_wins_and_a_page_with_none_is_undated():
 
 def test_a_date_in_the_top_of_the_text_counts_and_one_deep_in_it_does_not():
     assert published("https://example.com/p", "Published 2025-02-13\nBody") == ("2025", "text")
-    assert published("https://example.com/p", "March 4, 2023. Body") == ("2023", "text")
+    assert published("https://example.com/p", "Posted March 4, 2023. Body") == ("2023", "text")
     assert published("https://example.com/p", "x" * 900 + " 2025-02-13") == (None, None)
 
 
@@ -271,13 +273,13 @@ def test_a_corrupt_rating_file_fails_loudly_not_as_unrated(tmp_path):
     path = ratings_path(tmp_path, "p")
     path.parent.mkdir(parents=True)
     path.write_text("{not json")
-    with pytest.raises(json.JSONDecodeError):
+    with pytest.raises(RatingsError, match="p.json"):
         load(tmp_path, "p")
 
 
 def test_the_panel_shows_the_label_and_the_weak_question(rules):
     page, claim = _page_with()
-    page.questions = [weak_question(claim.text, "tertiary · undated · uncorroborated")]
+    page.questions = [weak_question(claim.id, claim.text)]
     value = panel(page, ratings={claim.id: "tertiary · undated · uncorroborated"})
     assert validate(value) == []
     shown = json.dumps(value, ensure_ascii=False)
@@ -369,6 +371,9 @@ def test_a_lone_blog_claim_is_flagged_sorted_last_and_not_stated_as_fact(make_se
     marked = [ln for ln in messages[-1]["content"].splitlines() if WEAK_MARK in ln]
     assert len(marked) == 1 and blog_claim in marked[0]
     assert "never state it as fact" in messages[0]["content"]
-    assert any(q.startswith("WEAK: " + blog_claim) for q in result.page.questions)
+    weak_id = weak[0].id
+    assert [q for q in result.page.questions if q.startswith(weak_key(weak_id))]
+    assert "Weakly supported" in result.page.digest and blog_claim in result.page.digest
+    assert result.page.digest.startswith("Ruff is a Rust linter.")
     assert not any(docs_claim in q for q in result.page.questions)
     assert "WEAK" not in wiki.path("ruff").read_text().split("## Claims")[0]

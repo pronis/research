@@ -10,10 +10,16 @@ is *weak*: the page flags it and the presenter is told not to state it as fact.
 
 from __future__ import annotations
 
+import fcntl
+import functools
+import ipaddress
 import json
+import os
 import re
 import tomllib
-from collections.abc import Iterable, Mapping, Sequence
+import uuid
+from collections.abc import Collection, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -30,24 +36,46 @@ UNRATED = "unrated"
 LOCAL = "local"  # a file of the owner's (code, docs, vault): no publisher to judge
 
 WEAK_PREFIX = "WEAK"
-_SECOND_LEVELS = frozenset({"co", "com", "org", "net", "gov", "edu", "ac"})
+_GENERIC_SECOND_LEVELS = frozenset({"co", "com", "org", "net", "gov", "edu", "ac"})
+# Content words (4+ characters) say what a claim is about; the numbers and the negators
+# below say what it asserts, so two claims differing in either are never the same finding.
 _WORD = re.compile(r"[a-z0-9]{4,}")
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_NEGATOR = re.compile(
+    r"\b(?:not|no|never|without|cannot|nor|none|neither|ne|pas|aucune?|jamais|sans)\b"
+    r"|\b\w+n['’]t\b"
+)
 # /2025/03/ (year, month) or -2025-03-16 (a full date in a slug)
 _URL_DATE = re.compile(
     r"/((?:19|20)\d\d)/(0[1-9]|1[0-2])(?:/|$)|[/_-]((?:19|20)\d\d)-(?:0[1-9]|1[0-2])-\d\d"
 )
-_TEXT_DATE = re.compile(r"\b((?:19|20)\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b")
 _MONTHS = (
-    "january february march april may june july august september october november december"
+    "january february march april may june july august september october november december "
+    "janvier février mars avril mai juin juillet août septembre octobre novembre décembre"
 )
-_TEXT_DATE_WORDS = re.compile(
-    rf"\b(?:{_MONTHS.replace(' ', '|')})\s+\d{{1,2}},?\s+((?:19|20)\d\d)\b", re.I
+_MONTH = "(?:" + "|".join(_MONTHS.split()) + ")"
+_DATES = (
+    re.compile(r"\b((?:19|20)\d\d)-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b"),
+    re.compile(rf"\b{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+((?:19|20)\d\d)\b", re.I),
+    re.compile(rf"\b\d{{1,2}}(?:st|nd|rd|th|er)?\s+{_MONTH},?\s+((?:19|20)\d\d)\b", re.I),
 )
+# A text date counts only right after one of these: the first date in a page is often a
+# quote of something else.
+_DATE_CUE = re.compile(
+    r"(?:published|updated|posted|last modified|modified|date|publiée?|mise? à jour)"
+    r"\W{0,3}(?:on|le|à)?\W{0,3}",
+    re.I,
+)
+CUE_REACH = 40  # characters after the cue in which its date must start
 HEAD_CHARS = 800  # a byline is near the top; deeper dates are quotes of other things
 
 
 class RulesError(ValueError):
     """The rules file is not usable; says which file and what is wrong."""
+
+
+class RatingsError(ValueError):
+    """A page's rating file is unreadable; says which file."""
 
 
 @dataclass(frozen=True)
@@ -58,13 +86,46 @@ class Rules:
     weak_kinds: frozenset[str]
 
 
-def _check(rows: Sequence[Mapping[str, Any]], where: Path) -> list[dict[str, str]]:
-    for row in rows:
-        if row.get("kind") not in KINDS or not set(row) & {"host", "host_prefix", "path"}:
-            raise RulesError(f"{where}: a rule needs a kind of {KINDS} and a host, path: {row}")
-        if not set(row) <= {"kind", "host", "host_prefix", "path"}:
-            raise RulesError(f"{where}: unknown key in rule {row}")
+_RULE_KEYS = ("host", "host_prefix", "path")
+
+
+def _check(rows: Any, where: Path) -> list[dict[str, str]]:
+    if not isinstance(rows, list):
+        raise RulesError(f"{where}: 'rule' must be a list of [[rule]] tables")
+    for i, row in enumerate(rows, 1):
+        if not isinstance(row, dict):
+            raise RulesError(f"{where}: rule {i} must be a table")
+        if row.get("kind") not in KINDS:
+            raise RulesError(f"{where}: rule {i}: key 'kind' must be one of {KINDS}: {row}")
+        if not set(row) & set(_RULE_KEYS):
+            raise RulesError(f"{where}: rule {i} needs one of {_RULE_KEYS}: {row}")
+        for key, value in row.items():
+            if key not in ("kind", *_RULE_KEYS):
+                raise RulesError(f"{where}: rule {i}: unknown key '{key}'")
+            if not isinstance(value, str) or not value:
+                raise RulesError(f"{where}: rule {i}: key '{key}' must be a non-empty string")
     return [dict(r) for r in rows]
+
+
+def _settings(raw: Any, where: Path) -> dict[str, Any]:
+    """Each setting checked for its type, so a typo stops the run naming the file and key."""
+    if not isinstance(raw, dict):
+        raise RulesError(f"{where}: 'settings' must be a table")
+    for key, value in raw.items():
+        if key == "similar":
+            ok = isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 1
+            want = "a number from 0 to 1"
+        elif key == "old_years":
+            ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
+            want = "a whole number, 0 or more"
+        elif key == "weak_kinds":
+            ok = isinstance(value, list) and set(value) <= set(KINDS)
+            want = f"a list drawn from {KINDS}"
+        else:
+            raise RulesError(f"{where}: unknown setting '{key}'")
+        if not ok:
+            raise RulesError(f"{where}: setting '{key}' must be {want}, got {value!r}")
+    return dict(raw)
 
 
 def load_rules(path: str | Path | None = None) -> Rules:
@@ -73,33 +134,54 @@ def load_rules(path: str | Path | None = None) -> Rules:
     own = Path(named) if named else None
     shipped = tomllib.loads(DEFAULT_RULES.read_text())
     rows = _check(shipped["rule"], DEFAULT_RULES)
-    settings = dict(shipped["settings"])
+    settings = _settings(shipped["settings"], DEFAULT_RULES)
     if own is not None:
         try:
             mine = tomllib.loads(own.read_text())
         except (OSError, tomllib.TOMLDecodeError) as exc:
             raise RulesError(f"{own}: {exc}") from exc
         rows = _check(mine.get("rule", []), own) + rows
-        settings |= mine.get("settings", {})
-    weak = frozenset(settings["weak_kinds"])
-    if not weak <= set(KINDS):
-        raise RulesError(f"weak_kinds must be among {KINDS}, got {sorted(weak)}")
-    return Rules(tuple(rows), float(settings["similar"]), int(settings["old_years"]), weak)
+        settings |= _settings(mine.get("settings", {}), own)
+    return Rules(
+        tuple(rows),
+        float(settings["similar"]),
+        int(settings["old_years"]),
+        frozenset(settings["weak_kinds"]),
+    )
 
 
 def host_of(url: str) -> str:
-    host = (urlsplit(url).hostname or "").lower()
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return host.removeprefix("www.")
+
+
+@functools.cache
+def _shared_suffixes() -> frozenset[str]:
+    return frozenset(tomllib.loads(DEFAULT_RULES.read_text())["suffixes"]["shared"])
 
 
 def domain_of(url: str) -> str:
     """The site that owns the page, so docs.python.org and python.org count once.
 
-    shortcut: the last two labels, three under a short second level (co.uk); a full
-    public-suffix list is the upgrade if a wrong merge shows up.
+    A host under a shared suffix (github.io, blogspot.com, gov.uk) keeps one more label, so
+    two authors on one platform stay two sites; an IP address is its own site.
+
+    shortcut: a short list of shared suffixes in source_rules.toml plus the generic
+    ``co.xx`` / ``com.xx`` shape, not the full public-suffix list; adopt that list if a
+    wrong merge or split shows up.
     """
-    labels = host_of(url).split(".")
-    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _SECOND_LEVELS:
+    host = host_of(url)
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return host
+    labels = host.split(".")
+    for take in (3, 2):  # the longest suffix first: s3.amazonaws.com before amazonaws.com
+        if len(labels) > take and ".".join(labels[-take:]) in _shared_suffixes():
+            return ".".join(labels[-take - 1 :])
+    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in _GENERIC_SECOND_LEVELS:
         return ".".join(labels[-3:])
     return ".".join(labels[-2:])
 
@@ -124,18 +206,28 @@ def classify(url: str, rules: Rules) -> tuple[str, str]:
     return UNRATED, "no rule matches"
 
 
-def published(url: str, text: str = "") -> tuple[str | None, str | None]:
-    """(year, where it came from): the link's date, else one in the top of the text.
+def published(
+    url: str, text: str = "", latest_year: int | None = None
+) -> tuple[str | None, str | None]:
+    """(year, where it came from): the link's date, else one the top of the text gives.
 
-    A page with neither is undated, never guessed.
+    A text date counts only right after a cue (published, updated, publié le ...); a year
+    after ``latest_year`` (the year of the run) is a typo or a scheduled post, never used. A
+    page with no usable date is undated, never guessed.
     """
-    if m := _URL_DATE.search(urlsplit(url).path):
+
+    def usable(year: str) -> bool:
+        return latest_year is None or int(year) <= latest_year
+
+    if (m := _URL_DATE.search(urlsplit(url).path)) and usable(m[1] or m[3]):
         return (m[1] or m[3]), "url"
     head = text[:HEAD_CHARS]
-    if m := _TEXT_DATE.search(head):
-        return m[1], "text"
-    if m := _TEXT_DATE_WORDS.search(head):
-        return m[1], "text"
+    for cue in _DATE_CUE.finditer(head):
+        window = head[cue.end() : cue.end() + CUE_REACH]
+        for pattern in _DATES:
+            m = pattern.match(window)
+            if m and usable(m[1]):
+                return m[1], "text"
     return None, None
 
 
@@ -158,8 +250,9 @@ class SourceRating:
 
 def rate_source(url: str, text: str, retrieved: str, rules: Rules) -> SourceRating:
     kind, rule = classify(url, rules)
-    year, how = published(url, text)
-    old = year is not None and int(retrieved[:4]) - int(year) > rules.old_years
+    this_year = int(retrieved[:4])
+    year, how = published(url, text, this_year)
+    old = year is not None and this_year - int(year) > rules.old_years
     return SourceRating(url, domain_of(url), kind, rule, year, how, retrieved, old)
 
 
@@ -167,7 +260,21 @@ def words(text: str) -> frozenset[str]:
     return frozenset(_WORD.findall(text.lower()))
 
 
+def _asserts(text: str) -> tuple[frozenset[str], bool]:
+    """What a claim asserts beyond its topic: its numbers and whether it is negated."""
+    low = text.lower().replace("’", "'")
+    numbers = frozenset(n.replace(",", ".") for n in _NUMBER.findall(low))
+    return numbers, bool(_NEGATOR.search(low))
+
+
 def same_finding(a: str, b: str, threshold: float) -> bool:
+    """Whether two claims state one finding: overlapping words, same numbers, same polarity.
+
+    A pair that differs in a number or in negation is never the same finding, however many
+    words they share ("supports streaming" against "does not support streaming").
+    """
+    if _asserts(a) != _asserts(b):
+        return False
     wa, wb = words(a), words(b)
     return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= threshold
 
@@ -180,18 +287,24 @@ class ClaimRating:
     corroborators: tuple[str, ...]  # URLs of other-domain sources, one per domain
     weak: bool
     label: str
+    weak_backers: int = 0  # how many of ``corroborators`` are of a weak kind
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def label(rating: SourceRating | None, corroborated_by: int) -> str:
-    """The reader's line, e.g. "primary · 2025 · corroborated by 3"."""
+def label(rating: SourceRating | None, corroborated_by: int, weak_backers: int = 0) -> str:
+    """The reader's line, e.g. "primary · 2025 · corroborated by 3 (+2 weak)".
+
+    ``corroborated_by`` counts the backers that are not of a weak kind; weak ones show apart.
+    """
     if rating is None:
         return "unrated"
     when = "undated" if rating.published is None else rating.published
     when += " (old)" if rating.old else ""
     backing = f"corroborated by {corroborated_by}" if corroborated_by else "uncorroborated"
+    if weak_backers:
+        backing += f" (+{weak_backers} weak)"
     return " · ".join((rating.kind, when, backing))
 
 
@@ -219,22 +332,58 @@ def rate_claims(
             support.setdefault(domain_of(extra), extra)
         support.pop(own, None)
         rating = ratings.get(url)
-        kinds = {rating.kind if rating else UNRATED}
-        kinds |= {r.kind for u in support.values() if (r := ratings.get(u)) is not None}
+        backers = [ratings.get(u) for u in support.values()]
+        weak_backers = sum(1 for r in backers if r is not None and r.kind in rules.weak_kinds)
+        kinds = {rating.kind if rating else UNRATED} | {r.kind for r in backers if r is not None}
         out[claim_id] = ClaimRating(
             claim_id,
             tuple(support.values()),
-            bool(kinds) and kinds <= rules.weak_kinds,
-            label(rating, len(support)),
+            kinds <= rules.weak_kinds,
+            label(rating, len(support) - weak_backers, weak_backers),
+            weak_backers,
         )
     return out
 
 
-def weak_question(text: str, label_: str) -> str:
+def weak_key(claim_id: str) -> str:
+    """What a claim's open question starts with: the claim, never its changing label."""
+    return f"{WEAK_PREFIX}[{claim_id}]: "
+
+
+def weak_question(claim_id: str, text: str) -> str:
     return (
-        f"{WEAK_PREFIX}: {text} — only blogs, forums or social posts back this ({label_}); "
+        f"{weak_key(claim_id)}{text} — only blogs, forums or social posts back this; "
         "treat it as an opinion until a primary or secondary source says it."
     )
+
+
+def sync_weak_questions(
+    questions: list[str],
+    claims: Iterable[tuple[str, str]],
+    weak: Collection[str],
+    settled: Collection[str],
+) -> list[str]:
+    """The page's questions with one WEAK line per weak claim, refreshed in place.
+
+    ``claims`` is ``(id, text)`` of this run's claims. A claim no longer weak loses its
+    line; a weak one keeps its place and gets its text refreshed; a new weak one is added at
+    the end, but only when its id is in ``settled`` (the page took it: not a duplicate of a
+    claim already seen, not rejected by a stronger one). A duplicate keeps whatever line
+    it had. Lines of other claims and all other questions are untouched.
+    """
+    out = list(questions)
+    for claim_id, text in claims:
+        key = weak_key(claim_id)
+        at = [i for i, q in enumerate(out) if q.startswith(key)]
+        if claim_id not in weak:
+            out = [q for q in out if not q.startswith(key)]
+        elif claim_id in settled:
+            if at:
+                out[at[0]] = weak_question(claim_id, text)
+                out = [q for i, q in enumerate(out) if i == at[0] or i not in at]
+            else:
+                out.append(weak_question(claim_id, text))
+    return out
 
 
 # --- stored beside the page: raw inputs, never inside the claim lines ---------------
@@ -244,25 +393,55 @@ def ratings_path(wiki_root: Path, slug: str) -> Path:
     return wiki_root / ".ratings" / f"{slug}.json"
 
 
+@contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """One writer at a time for a page's file, across threads and processes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path.with_name(path.name + ".lock"), "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def save(
     wiki_root: Path, slug: str, sources: Iterable[SourceRating], claims: Iterable[ClaimRating]
 ) -> None:
     """Merge into the page's file: an older run's sources and claims stay."""
     path = ratings_path(wiki_root, slug)
-    stored = load(wiki_root, slug)
-    stored["sources"] |= {s.url: s.to_json() for s in sources}
-    stored["claims"] |= {c.claim_id: c.to_json() for c in claims}
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(stored, indent=1, sort_keys=True))
-    tmp.replace(path)
+    with _locked(path):
+        stored = load(wiki_root, slug)
+        stored["sources"] |= {s.url: s.to_json() for s in sources}
+        stored["claims"] |= {c.claim_id: c.to_json() for c in claims}
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(json.dumps(stored, indent=1, sort_keys=True))
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 def load(wiki_root: Path, slug: str) -> dict[str, dict[str, Any]]:
+    """The page's stored ratings; a corrupt file raises ``RatingsError``, never reads as empty."""
     path = ratings_path(wiki_root, slug)
     if not path.exists():
         return {"sources": {}, "claims": {}}
-    return json.loads(path.read_text())  # a corrupt file raises: never read as "unrated"
+    try:
+        data = json.loads(path.read_text())
+        if not (isinstance(data["sources"], dict) and isinstance(data["claims"], dict)):
+            raise TypeError("sources and claims must be objects")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RatingsError(f"{path}: unreadable rating file ({exc})") from exc
+    return data
+
+
+def load_or_warn(wiki_root: Path, slug: str) -> tuple[dict[str, dict[str, Any]], str | None]:
+    """``load``, but a corrupt file gives no ratings and a warning to show, not a crash."""
+    try:
+        return load(wiki_root, slug), None
+    except RatingsError as exc:
+        return {"sources": {}, "claims": {}}, f"ratings not shown: {exc}"
 
 
 def annotate_markdown(markdown: str, stored: Mapping[str, Mapping[str, Any]]) -> str:
@@ -272,6 +451,6 @@ def annotate_markdown(markdown: str, stored: Mapping[str, Mapping[str, Any]]) ->
     for line in markdown.splitlines():
         m = re.search(r" · \^c-([0-9a-f]{10})$", line)
         if m and m[1] in labels and not re.match(r"- \d{4}-\d\d-\d\d: ", line):
-            line = f"{line[: m.start()]} · {labels[m[1]]}{line[m.start():]}"
+            line = f"{line[: m.start()]} · {labels[m[1]]}{line[m.start() :]}"
         lines.append(line)
     return "\n".join(lines) + ("\n" if markdown.endswith("\n") else "")

@@ -15,12 +15,16 @@ over an import across lane directories.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
 from .rating import WEAK_PREFIX
 from .synth import UNVERIFIED
 from .wiki import DISPUTED, Page
+
+# WEAK[<claim id>]: text (an older page may carry the id-less WEAK: form)
+_WEAK_LINE = re.compile(rf"{WEAK_PREFIX}(?:\[[0-9a-f]+\])?: ")
 
 PANEL_EVENT = "a2ui.panel"
 
@@ -126,9 +130,14 @@ def panel(
     questions = [
         _claim_item(q[len(UNVERIFIED) + 2 :], {"unverified": True}, [UNVERIFIED])
         if q.startswith(f"{UNVERIFIED}: ")
-        else _node("listItem", children=[_node("text", {"text": q[len(WEAK_PREFIX) + 2 :]}),
-                                         _node("badge", {"text": "weak source"})])
-        if q.startswith(f"{WEAK_PREFIX}: ")
+        else _node(
+            "listItem",
+            children=[
+                _node("text", {"text": _WEAK_LINE.sub("", q)}),
+                _node("badge", {"text": "weak source"}),
+            ],
+        )
+        if _WEAK_LINE.match(q)
         else _node("listItem", children=[_node("text", {"text": q})])
         for q in page.questions
     ]

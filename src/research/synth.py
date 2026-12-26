@@ -78,10 +78,13 @@ from .rating import (
     load_rules,
     rate_claims,
     rate_source,
-    weak_question,
+    sync_weak_questions,
 )
 from .search import DEFAULT_MAX_RESULTS, SearchError, SearchResult, web_search
-from .wiki import Claim, Page, Wiki, grade, today
+from .wiki import Claim, Outcome, Page, Wiki, grade, today
+
+# What a page did with a claim that left it on the page as a new line.
+TAKEN = (Outcome.ADDED, Outcome.SUPERSEDED, Outcome.DISPUTED)
 
 DEFAULT_PROXY = "http://127.0.0.1:18701"
 # One file per principal since 2026-09-08. This lane reads untrusted web pages
@@ -221,6 +224,11 @@ PRESENT_ANGLES = (
 #: A claim line the presenter must not state as fact, and the sentence that says so. The
 #: page flags such a claim and sorts it last whatever the model answers (``research``).
 WEAK_MARK = " [weak: only blogs, forums or social posts back this]"
+#: Code appends the weak claims to the digest under this heading, whatever the model wrote.
+WEAK_HEADING = (
+    "\n\nWeakly supported (only blogs, forums or social posts back these; "
+    "treat them as opinions, not facts):\n"
+)
 PRESENT_WEAK = (
     " A claim marked [weak] is an opinion, not an established fact: leave it out of the digest"
     ' or say who holds it ("one blog claims ..."); never state it as fact.'
@@ -1052,10 +1060,14 @@ def present(
     ]
     rest = [claim_id for claim_id in ids if claim_id not in chosen]
     shown = [ids[claim_id] for claim_id in chosen + rest]
-    # Code, not the prompt: a weak claim sorts after every other whatever the model ordered.
-    return digest.strip(), [c for c in shown if c.id not in weak] + [
-        c for c in shown if c.id in weak
-    ]
+    # Code, not the prompt: a weak claim is never in the model's digest as fact. It sorts
+    # after every other claim and the digest ends with it under its own heading.
+    strong = [c for c in shown if c.id not in weak]
+    flagged = [c for c in shown if c.id in weak]
+    digest = digest.strip()
+    if flagged:
+        digest += WEAK_HEADING + "\n".join(f"- {c.text} ({c.source_url})" for c in flagged)
+    return digest, strong + flagged
 
 
 # --- which places a run reads, and when it stops reading one ------------------
@@ -1392,16 +1404,21 @@ def research(
         f"{UNVERIFIED}: {text} — no fetched source supports this; verify or drop it."
         for text in unverified
     ]
-    page.questions += [
-        weak_question(c.text, claim_ratings[c.id].label)
-        for c in claims
-        if c.id in weak and weak_question(c.text, claim_ratings[c.id].label) not in page.questions
-    ]
     if wiki is not None:
-        wiki.ingest(page, claims, on=on)
+        outcomes = wiki.ingest(page, claims, on=on)
+        # After ingest, which says what the page took: a duplicate or a rejected claim gets
+        # no new WEAK line, and a claim that is no longer weak loses the one it had.
+        settled = {c.id for c, o in zip(claims, outcomes, strict=True) if o in TAKEN}
     else:
+        settled = set()
         for claim in claims:
-            page.add(claim, on=on)
+            if page.add(claim, on=on) in TAKEN:
+                settled.add(claim.id)
+    page.questions = sync_weak_questions(
+        page.questions, [(c.id, c.text) for c in claims], weak, settled
+    )
+    if wiki is not None:
+        wiki.save(page)
     return ResearchResult(
         question=question,
         page=page,

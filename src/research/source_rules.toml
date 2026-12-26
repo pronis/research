@@ -5,7 +5,9 @@
 # social post, AI-written wiki, content farm). A source no rule matches is "unrated".
 #
 # The first rule that matches wins, and your own file (PRONIS_RESEARCH_SOURCE_RULES) is
-# read before this one, so a rule of yours overrides it. A rule has `kind` and any of:
+# read before this one, so a rule of yours overrides it. Rules here run from the most specific
+# (a host and a path) to the loosest (a path alone), so a blog host's "/docs/" page is still a
+# blog. A rule has `kind` and any of:
 #   host         the site or one of its subdomains ("gov" matches every .gov site)
 #   host_prefix  the first label of the host ("docs" matches docs.python.org)
 #   path         a piece of the URL path
@@ -19,11 +21,16 @@ old_years = 5
 # A claim backed only by sources of these kinds is flagged, not stated as fact.
 weak_kinds = ["tertiary"]
 
-# Specific rules first: a path or a subdomain inside a site that is otherwise rated higher.
+# A path inside a site that is otherwise rated higher: threads and pull requests are people talking, not the project's word.
 [[rule]]
 kind = "tertiary"
 host = "github.com"
 path = "/issues/"
+
+[[rule]]
+kind = "tertiary"
+host = "github.com"
+path = "/pull/"
 
 [[rule]]
 kind = "tertiary"
@@ -34,17 +41,90 @@ path = "/discussions/"
 kind = "tertiary"
 host = "gist.github.com"
 
+# Forums, social, hosted blogs and user content: anyone can publish there. Vendor blogs are tertiary on purpose (a launch post argues for the product), so the tertiary hosts and blog addresses come before the primary hosts below.
 [[rule]]
 kind = "tertiary"
 host = "linkedin.com"
 
 [[rule]]
-kind = "primary"
-host = "github.com"
+kind = "tertiary"
+host = "medium.com"
 
 [[rule]]
-kind = "primary"
-host = "raw.githubusercontent.com"
+kind = "tertiary"
+host = "substack.com"
+
+[[rule]]
+kind = "tertiary"
+host = "dev.to"
+
+[[rule]]
+kind = "tertiary"
+host = "hashnode.dev"
+
+[[rule]]
+kind = "tertiary"
+host = "blogspot.com"
+
+[[rule]]
+kind = "tertiary"
+host = "wordpress.com"
+
+[[rule]]
+kind = "tertiary"
+host = "reddit.com"
+
+[[rule]]
+kind = "tertiary"
+host = "ycombinator.com"
+
+[[rule]]
+kind = "tertiary"
+host = "stackoverflow.com"
+
+[[rule]]
+kind = "tertiary"
+host = "stackexchange.com"
+
+[[rule]]
+kind = "tertiary"
+host = "quora.com"
+
+[[rule]]
+kind = "tertiary"
+host = "x.com"
+
+[[rule]]
+kind = "tertiary"
+host = "twitter.com"
+
+[[rule]]
+kind = "tertiary"
+host = "facebook.com"
+
+[[rule]]
+kind = "tertiary"
+host = "youtube.com"
+
+[[rule]]
+kind = "tertiary"
+host = "docs.google.com"
+
+[[rule]]
+kind = "tertiary"
+host = "drive.google.com"
+
+[[rule]]
+kind = "tertiary"
+host = "sites.google.com"
+
+[[rule]]
+kind = "tertiary"
+host = "notion.site"
+
+[[rule]]
+kind = "tertiary"
+host = "notion.so"
 
 [[rule]]
 kind = "tertiary"
@@ -54,6 +134,16 @@ host = "deepwiki.com"
 kind = "tertiary"
 host = "grokipedia.com"
 
+# Repositories: the project's own files.
+[[rule]]
+kind = "primary"
+host = "github.com"
+
+[[rule]]
+kind = "primary"
+host = "raw.githubusercontent.com"
+
+# Blog addresses.
 [[rule]]
 kind = "tertiary"
 host_prefix = "blog"
@@ -66,22 +156,6 @@ path = "/blog/"
 kind = "tertiary"
 host = "blog"
 
-[[rule]]
-kind = "primary"
-host_prefix = "docs"
-
-[[rule]]
-kind = "primary"
-host_prefix = "developer"
-
-[[rule]]
-kind = "primary"
-host_prefix = "developers"
-
-[[rule]]
-kind = "primary"
-path = "/docs/"
-
 # Standards, papers, government and statistics.
 [[rule]]
 kind = "primary"
@@ -90,6 +164,14 @@ host = "gov"
 [[rule]]
 kind = "primary"
 host = "gov.uk"
+
+[[rule]]
+kind = "primary"
+host = "gouv.fr"
+
+[[rule]]
+kind = "primary"
+host = "service-public.fr"
 
 [[rule]]
 kind = "primary"
@@ -159,6 +241,15 @@ host = "readthedocs.io"
 kind = "primary"
 host = "readthedocs.org"
 
+# Universities: papers and course pages are real, but a student's page there is not the institution speaking.
+[[rule]]
+kind = "secondary"
+host = "edu"
+
+[[rule]]
+kind = "secondary"
+host = "ac.uk"
+
 # News and encyclopedias.
 [[rule]]
 kind = "secondary"
@@ -204,63 +295,27 @@ host = "wired.com"
 kind = "secondary"
 host = "lemonde.fr"
 
-# Forums, social, and hosted blogs.
+# A vendor's or project's own documentation, by its address. Last, so no host above is overruled by a word in its URL.
 [[rule]]
-kind = "tertiary"
-host = "medium.com"
+kind = "primary"
+host_prefix = "docs"
 
 [[rule]]
-kind = "tertiary"
-host = "substack.com"
+kind = "primary"
+host_prefix = "developer"
 
 [[rule]]
-kind = "tertiary"
-host = "dev.to"
+kind = "primary"
+host_prefix = "developers"
 
 [[rule]]
-kind = "tertiary"
-host = "hashnode.dev"
+kind = "primary"
+path = "/docs/"
 
-[[rule]]
-kind = "tertiary"
-host = "blogspot.com"
-
-[[rule]]
-kind = "tertiary"
-host = "wordpress.com"
-
-[[rule]]
-kind = "tertiary"
-host = "reddit.com"
-
-[[rule]]
-kind = "tertiary"
-host = "ycombinator.com"
-
-[[rule]]
-kind = "tertiary"
-host = "stackoverflow.com"
-
-[[rule]]
-kind = "tertiary"
-host = "stackexchange.com"
-
-[[rule]]
-kind = "tertiary"
-host = "quora.com"
-
-[[rule]]
-kind = "tertiary"
-host = "x.com"
-
-[[rule]]
-kind = "tertiary"
-host = "twitter.com"
-
-[[rule]]
-kind = "tertiary"
-host = "facebook.com"
-
-[[rule]]
-kind = "tertiary"
-host = "youtube.com"
+# Sites where each subdomain or path is a different author, so two of them are two sites, not
+# one. A host under one of these keeps one more label as its domain.
+[suffixes]
+shared = ["github.io", "gitlab.io", "blogspot.com", "wordpress.com", "substack.com",
+  "hashnode.dev", "netlify.app", "vercel.app", "pages.dev", "herokuapp.com", "web.app",
+  "s3.amazonaws.com", "amazonaws.com", "cloudfront.net", "gov.uk", "co.uk", "org.uk", "ac.uk",
+  "gouv.fr", "com.au", "co.jp", "co.nz", "co.za", "com.br"]
