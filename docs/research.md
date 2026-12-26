@@ -12,6 +12,8 @@ Ask your assistant a question that needs sources, for example "what are the curr
 
 Every claim on the page carries its source link, the date it was read, and a grade: quoted, when the exact words were found in the source; paraphrased, when only the link is known; or inferred. A claim the model offered without a source is not kept as a claim and appears under open questions marked UNVERIFIED. Two sources that disagree are both kept and the disagreement is written down.
 
+Each source is also rated by plain code, from its link and date and from how many other sites say the same thing, and the rating is shown beside the claim, for example `primary · 2025 · corroborated by 3`. A claim that only blogs, forums or social posts back is flagged as weak and not stated as fact. The table of which sites count as which kind is a file you can edit.
+
 The private tools are the careful part. Each `research_private` call shows you an approval card, and nothing is read until you approve it in the cockpit. `vault_read` shows one too, but once you approve one note, later notes in the same talk open without a card until the engine restarts. Neither can be turned into a standing permission. `vault_find` shows names and dates, plus two kinds of text without asking: your `Vault Map.md`, and the one-line `description:` at the top of a main folder's own note, where it has one. No other text of a note is shown. The folders `Data Mining`, `.obsidian` and `.trash` are never read.
 
 ## What it stores and where it stays

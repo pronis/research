@@ -72,6 +72,14 @@ from .fetch import FetchedPage, FetchError, fetch_page
 from .local import LOCAL_PLACES, LocalError, best_local_score, excerpt, read_local
 from .polite import RateLimiter
 from .pronis_env import env
+from .rating import (
+    ClaimRating,
+    SourceRating,
+    load_rules,
+    rate_claims,
+    rate_source,
+    weak_question,
+)
 from .search import DEFAULT_MAX_RESULTS, SearchError, SearchResult, web_search
 from .wiki import Claim, Page, Wiki, grade, today
 
@@ -210,6 +218,14 @@ PRESENT_ANGLES = (
     " merge them into one answer to the QUESTION, not one answer per angle."
 )
 
+#: A claim line the presenter must not state as fact, and the sentence that says so. The
+#: page flags such a claim and sorts it last whatever the model answers (``research``).
+WEAK_MARK = " [weak: only blogs, forums or social posts back this]"
+PRESENT_WEAK = (
+    " A claim marked [weak] is an opinion, not an established fact: leave it out of the digest"
+    ' or say who holds it ("one blog claims ..."); never state it as fact.'
+)
+
 NORMAL, EXTENDED = "normal", "extended"
 DEPTHS = (NORMAL, EXTENDED)
 DEPTH_ENV = "PRONIS_RESEARCH_DEPTH"
@@ -319,6 +335,9 @@ class ResearchResult:
     # under (just the question when the model gave none usable).
     depth: str = "normal"
     angles: list[str] = field(default_factory=list)
+    # Rating of every source read, and of every claim kept (claim id -> rating): see rating.py.
+    source_ratings: list[SourceRating] = field(default_factory=list)
+    claim_ratings: dict[str, ClaimRating] = field(default_factory=dict)
 
 
 @dataclass
@@ -341,6 +360,9 @@ class PlaceReport:
     stopped: bool = False
     # The sub-question an extended run read this web pass under.
     angle: str | None = None
+    # kept claim id -> URLs of other sources that restated it and were dropped as duplicates:
+    # the raw count behind "corroborated by".
+    restated: dict[str, list[str]] = field(default_factory=dict)
 
 
 # --- the context proxy is the only way to a model -----------------------------
@@ -907,13 +929,16 @@ def _place_run(
             )
             # By text, not `Claim.id`: the model sees the report and restates its
             # claims against the new source, which gives the same text a new id.
-            known = {_same_text(claim.text) for claim in report.claims}
+            known = {_same_text(claim.text): claim for claim in report.claims}
             added = 0
             for claim in new:
-                if _same_text(claim.text) not in known:
-                    known.add(_same_text(claim.text))
+                kept = known.get(_same_text(claim.text))
+                if kept is None:
+                    known[_same_text(claim.text)] = claim
                     report.claims.append(claim)
                     added += 1
+                elif claim.source_url and claim.source_url != kept.source_url:
+                    report.restated.setdefault(kept.id, []).append(claim.source_url)
             report.quiet = 0 if added else report.quiet + 1
             report.unverified += step_unverified
             report.confidence.update(step_confidence)
@@ -934,9 +959,12 @@ def _place_run(
 
 
 def present_prompt(
-    question: str, reports: Sequence[PlaceReport]
+    question: str, reports: Sequence[PlaceReport], weak: Collection[str] = ()
 ) -> tuple[list[dict[str, str]], dict[str, Claim]]:
-    """The presenter's prompt, and the claim each id in it stands for."""
+    """The presenter's prompt, and the claim each id in it stands for.
+
+    ``weak`` holds the ``Claim.id`` of claims only blogs, forums or social posts back.
+    """
     ids: dict[str, Claim] = {}
     blocks = []
     for report in reports:
@@ -948,7 +976,7 @@ def present_prompt(
         for claim in report.claims:
             claim_id = f"c{len(ids) + 1}"
             ids[claim_id] = claim
-            line = f"\n[{claim_id}] {claim.text}"
+            line = f"\n[{claim_id}] {claim.text}" + (WEAK_MARK if claim.id in weak else "")
             if len(text) + len(line) > REPORT_CHARS:
                 hidden += 1  # still kept on the page, after the ordered ones
                 continue
@@ -961,6 +989,8 @@ def present_prompt(
     system = PRESENT_PROMPT_ONE_PLACE if one_place else PRESENT_PROMPT
     if any(r.angle for r in reports):
         system += PRESENT_ANGLES
+    if weak:
+        system += PRESENT_WEAK
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": content},
@@ -988,14 +1018,14 @@ def _cited_prose(reply: str, ids: dict[str, Claim]) -> dict[str, Any] | None:
 
 
 def present(
-    question: str, reports: Sequence[PlaceReport], chat: ChatFn
+    question: str, reports: Sequence[PlaceReport], chat: ChatFn, weak: Collection[str] = ()
 ) -> tuple[str, list[Claim]]:
     """The page's digest and its claims in presented order. Never skipped.
 
     Raises ``SynthError`` when the reply carries no digest: the caller saves
     nothing then, so no page is written that this layer did not present.
     """
-    messages, ids = present_prompt(question, reports)
+    messages, ids = present_prompt(question, reports, weak)
     # Asked twice at most: one empty or garbled reply (seen 2026-11-11 on a lent run,
     # cause not recorded) would otherwise throw away every page the run read.
     for _ in range(2):
@@ -1021,7 +1051,11 @@ def present(
         if isinstance(claim_id, str) and claim_id in ids
     ]
     rest = [claim_id for claim_id in ids if claim_id not in chosen]
-    return digest.strip(), [ids[claim_id] for claim_id in chosen + rest]
+    shown = [ids[claim_id] for claim_id in chosen + rest]
+    # Code, not the prompt: a weak claim sorts after every other whatever the model ordered.
+    return digest.strip(), [c for c in shown if c.id not in weak] + [
+        c for c in shown if c.id in weak
+    ]
 
 
 # --- which places a run reads, and when it stops reading one ------------------
@@ -1260,6 +1294,7 @@ def research(
             f"{ESCALATE_ENV} sends a run's calls to a cloud model, so only the web may be read "
             f"(use where=web), got {run_places}"
         )
+    rules = load_rules()  # a bad rules file stops the run before any call, not after it
     RUN_PRIVATE.set("vault" in run_places)
     angles: list[str] = []
     if depth == EXTENDED and WEB in run_places:
@@ -1315,8 +1350,20 @@ def research(
         raise SynthError(f"no claim in the synthesis was tied to a fetched source{detail}")
     kept = sum(len(r.claims) for r in reports)
     progress(f"Writing the report from {kept} claim{'' if kept == 1 else 's'}")
+    read = [source for report in reports for source in report.sources]
+    source_ratings = [rate_source(s.url, s.text, s.fetched_at[:10], rules) for s in read]
+    claim_ratings = rate_claims(
+        [(c.id, c.text, c.source_url or "") for r in reports for c in r.claims],
+        {r.url: r for r in source_ratings},
+        rules,
+        {k: v for r in reports for k, v in r.restated.items()},
+    )
+    weak = {cid for cid, rating in claim_ratings.items() if rating.weak}
     digest, claims = present(
-        question, [r for r in reports if r.claims], _step_chat(chat, purpose, "research present")
+        question,
+        [r for r in reports if r.claims],
+        _step_chat(chat, purpose, "research present"),
+        weak,
     )
     proposed = clean_links(
         [link for report in reports for link in report.links],
@@ -1345,6 +1392,11 @@ def research(
         f"{UNVERIFIED}: {text} — no fetched source supports this; verify or drop it."
         for text in unverified
     ]
+    page.questions += [
+        weak_question(c.text, claim_ratings[c.id].label)
+        for c in claims
+        if c.id in weak and weak_question(c.text, claim_ratings[c.id].label) not in page.questions
+    ]
     if wiki is not None:
         wiki.ingest(page, claims, on=on)
     else:
@@ -1371,4 +1423,6 @@ def research(
         depth=depth,
         angles=angles,
         dropped=[url for report in reports for url in report.dropped],
+        source_ratings=source_ratings,
+        claim_ratings=claim_ratings,
     )

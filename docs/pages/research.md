@@ -82,6 +82,14 @@ A claim also lands there when it names a figure its source never states: any wor
 
 The model's own confidence is shown beside a run's result in the cockpit, but it is never written to the page and nothing decides anything with it.
 
+**Each source is rated for how far to trust it.** Next to every claim in a run's result you read a line such as `primary · 2025 · corroborated by 3`. Plain code works it out from three things it can see, with no model involved, so the same page always gets the same rating:
+
+- **The kind of publisher**, from the link: **primary** is the thing itself (a standard, a paper, a government or statistics site, official or vendor documentation, a project's own repository), **secondary** reports on it (news, an encyclopedia), and **tertiary** is opinion and chatter (blogs, forums, social posts, aggregator pages). A site that matches no rule is **unrated**, which is not the same as weak. The rules are a short table you can edit (see Settings).
+- **The year**, read from the link (`/2025/03/...`) or from a date in the first lines of the page. A page with no date says `undated` and is never guessed at; a page more than five years older than the run is marked `(old)`.
+- **Corroboration**: how many other sites, counted once each, say the same thing in another claim of the run. Two pages of one site count once.
+
+**A claim that only blogs, forums or social posts back is flagged, not stated as fact.** The claim stays on the page with its rating, an open question starting `WEAK:` repeats it, the cockpit shows a "weak source" badge, it is listed after every other claim, and the model that writes the summary is told to leave it out or attribute it ("one blog claims ...") rather than assert it. A claim a primary or secondary source also backs is not flagged. The ratings and the facts they were worked out from (the rule that matched, the date and where it came from) are kept in `var/review/wiki/.ratings/<page>.json`, beside the page and never inside it.
+
 ## Where the results are
 
 Pages are Markdown files in `pronis-research/var/review/wiki/`, one file per question, named after it. That directory is a git repository, so every run is a commit and a bad run can be undone.
@@ -114,10 +122,12 @@ A skill can also be drafted from a research page: `pronis-research skill-draft -
 | Which model the calls name | the header's pick of a box's or friend's model, set as `PRONIS_RESEARCH_MODEL` | this computer's own model (`local`) |
 | Longest wait for one model call | `PRONIS_RESEARCH_MODEL_TIMEOUT_S` (also sets the run's overall bound) | 240 seconds |
 | Longest question | fixed | 500 characters |
+| Which sites count as primary, secondary or tertiary, how old is old, how much two claims must overlap to be the same finding, which kinds are weak | `PRONIS_RESEARCH_SOURCE_RULES`, a TOML file whose rules come before the shipped table (`src/research/source_rules.toml` shows the format) | the shipped table: 5 years, 0.6, tertiary |
 | Where the cockpit finds the CLI | `PRONIS_RESEARCH_CLI` environment variable | `research/.venv/bin/pronis-research` |
 
 ## Not covered yet
 
+- A source's rating is a rule of thumb about its site, not a check of the page. A good article on a blog site rates tertiary, and a page on a site no rule knows is unrated. No model judges the unknown sites yet, authors are not rated, and a retracted article is not noticed.
 - No way to promote a page into the vault from the interface.
 - Finished pages are not indexed into the knowledge store, so the avatar cannot recall them in conversation.
 - One search backend. When it returns too little, SearXNG is the planned upgrade; it is not built.

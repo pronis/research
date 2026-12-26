@@ -31,6 +31,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from . import rating
 from .panel import panel
 from .pronis_env import env
 from .review import ReviewDir
@@ -87,6 +88,10 @@ def _record_run(row: dict[str, Any]) -> None:
         print(f"could not record the run in {RUNS}: {err}", file=sys.stderr)
 
 
+def _labels(stored: dict[str, Any]) -> dict[str, str]:
+    return {cid: c["label"] for cid, c in stored["claims"].items()}
+
+
 def cmd_list(wiki: Wiki) -> dict[str, Any]:
     pages = [
         {
@@ -113,12 +118,13 @@ def cmd_show(wiki: Wiki, slug: str) -> dict[str, Any]:
     if slug not in wiki.slugs():
         raise ValueError(f"no such page: {slug!r}")
     page = wiki.load(slug)
+    stored = rating.load(wiki.root, slug)
     return {
         "slug": page.slug,
         "title": page.title,
         "updated": page.updated,
-        "panel": panel(page),
-        "markdown": wiki.path(slug).read_text(),
+        "panel": panel(page, ratings=_labels(stored)),
+        "markdown": rating.annotate_markdown(wiki.path(slug).read_text(), stored),
     }
 
 
@@ -210,6 +216,13 @@ def _ask(
         if wiki is not None:
             wiki.save(result.page)
     markdown = render(result.page) if wiki is None else wiki.path(slug).read_text()
+    stored = {
+        "sources": {s.url: s.to_json() for s in result.source_ratings},
+        "claims": {k: v.to_json() for k, v in result.claim_ratings.items()},
+    }
+    if wiki is not None:
+        rating.save(wiki.root, slug, result.source_ratings, result.claim_ratings.values())
+        stored = rating.load(wiki.root, slug)
     # The same bytes `Wiki.save` just wrote, committed at the path it wrote them
     # to: `ReviewDir` rooted one level up with the wiki's own directory name as
     # the kind resolves to `Wiki.path(slug)` exactly. Writing them again is a
@@ -224,15 +237,23 @@ def _ask(
         "updated": result.page.updated,
         "asked_by": result.page.asked_by,
         "modified": datetime.now(UTC).isoformat(),
-        "panel": panel(result.page, confidence=result.confidence),
-        "markdown": markdown,
+        "panel": panel(result.page, confidence=result.confidence, ratings=_labels(stored)),
+        "markdown": rating.annotate_markdown(markdown, stored),
         # For a caller that builds its own short answer and should not parse the markdown.
         "digest": result.page.digest,
         "claims": [
-            {"text": c.text, "url": c.source_url, "quote": c.quote} for c in result.page.claims
+            {
+                "text": c.text, "url": c.source_url, "quote": c.quote,
+                "rating": stored["claims"].get(c.id, {}).get("label"),
+            }
+            for c in result.page.claims
         ],
         "sources": [
-            {"url": source.url, "authority": authority, "why": result.reasons.get(source.url, "")}
+            {
+                "url": source.url, "authority": authority,
+                "why": result.reasons.get(source.url, ""),
+                "rating": stored["sources"].get(source.url),
+            }
             for source, authority in zip(result.sources, result.authority, strict=True)
         ],
         "critic_error": result.critic_error,

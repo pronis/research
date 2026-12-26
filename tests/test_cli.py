@@ -15,11 +15,14 @@ from pathlib import Path
 
 import pytest
 
-from research.cli import cmd_ask, cmd_list, cmd_show, main
+from research.cli import _labels, cmd_ask, cmd_list, cmd_show, main
 from research.panel import panel, validate
 from research.polite import RateLimiter
+from research.rating import annotate_markdown, load
 from research.review import ReviewDir
 from research.wiki import Page, Wiki
+
+from .conftest import strip_ratings
 
 QUESTION = "why did ruff win"
 
@@ -111,7 +114,10 @@ def test_ask_writes_a_page_whose_panel_validates(make_server, tmp_path):
     assert validate(result["panel"]) == []
     assert [s["url"] for s in result["sources"]] == [f"{base_url}/ruff"]
     assert result["unverified"] == []
-    assert result["markdown"] == wiki.path(result["slug"]).read_text()
+    # The page file stays as written; the returned text adds each claim's rating to its line.
+    on_disk = wiki.path(result["slug"]).read_text()
+    assert result["markdown"] != on_disk
+    assert result["markdown"] == annotate_markdown(on_disk, load(wiki.root, result["slug"]))
 
 
 def test_ask_names_each_source_with_the_critics_authority_and_reason(make_server, tmp_path):
@@ -119,9 +125,11 @@ def test_ask_names_each_source_with_the_critics_authority_and_reason(make_server
     with make_server(WebHandler) as base_url:
         result = _critic_ask(Wiki(tmp_path / "wiki"), base_url, lambda messages: reply)
 
-    assert result["sources"] == [
-        {"url": f"{base_url}/ruff", "authority": 3, "why": "the project's own docs"}
-    ]
+    (source,) = result["sources"]
+    assert {k: source[k] for k in ("url", "authority", "why")} == {
+        "url": f"{base_url}/ruff", "authority": 3, "why": "the project's own docs"
+    }
+    assert source["rating"]["url"] == f"{base_url}/ruff"
     assert result["critic_error"] is None
 
 
@@ -177,7 +185,8 @@ def test_ask_commits_the_page_itself_never_a_second_copy_of_it(make_server, tmp_
 
     copies = sorted(p.relative_to(tmp_path) for p in (tmp_path / "review").rglob("*.md"))
     assert copies == [Path("review/wiki") / f"{result['slug']}.md"]
-    assert (tmp_path / "review" / copies[0].relative_to("review")).read_text() == result["markdown"]
+    on_disk = (tmp_path / "review" / copies[0].relative_to("review")).read_text()
+    assert on_disk == strip_ratings(result["markdown"])
 
     tracked = ReviewDir(wiki.root.parent).since("1970-01-01")["wiki"][0].paths
     assert tracked == (f"wiki/{result['slug']}.md",)
@@ -207,7 +216,9 @@ def test_show_round_trips_what_ask_wrote(make_server, tmp_path):
         "slug": written["slug"],
         "title": written["title"],
         "updated": written["updated"],
-        "panel": panel(wiki.load(written["slug"])),
+        "panel": panel(
+            wiki.load(written["slug"]), ratings=_labels(load(wiki.root, written["slug"]))
+        ),
         "markdown": written["markdown"],
     }
 
@@ -382,7 +393,7 @@ def test_an_owner_page_says_so_and_keeps_it_when_an_agent_re_asks(make_server, t
         mine = _ask(wiki, base_url, asked_by="owner")
         assert "\nasked_by: owner\n" in mine["markdown"]
         assert mine["asked_by"] == "owner" and mine["modified"].startswith("20")
-        assert mine["markdown"] == wiki.path(mine["slug"]).read_text()
+        assert strip_ratings(mine["markdown"]) == wiki.path(mine["slug"]).read_text()
         # An agent's run on the same question extends the page; the mark stays.
         _ask(wiki, base_url)
 
