@@ -1,0 +1,382 @@
+# How research sorts a source by who published it, from its link alone.
+#
+# Kinds: primary (a standard, paper, government or statistics body, the vendor's or
+# project's own documentation), secondary (news, encyclopedia), tertiary (blog, forum,
+# social post, AI-written wiki, content farm). A source no rule matches is "unrated".
+#
+# The first rule that matches wins, and your own file (PRONIS_RESEARCH_SOURCE_RULES) is
+# read before this one, so a rule of yours overrides it. Rules here run in this order: a
+# blog address ("blog.*", github.blog) first, with the few hosts whose blog is the project's
+# own word listed just above it; then a host with a path (github.com with "/issues/"); then
+# known hosts; and last the rules that read only a path or the first label of a host
+# ("/docs/", "docs.*"), so a word in an address never overrules a host listed above it.
+# A blog's "/docs/" page is still a blog. Matching ignores case. A rule has `kind` and any of:
+#   host         the site or one of its subdomains ("gov" matches every .gov site)
+#   host_prefix  the first label of the host ("docs" matches docs.python.org)
+#   path         a piece of the URL path
+# A rule with several of them needs all of them.
+
+[settings]
+# Two claims are the same finding when this share of their words match (0 to 1).
+similar = 0.6
+# A source published more than this many years before it was read is shown as old.
+old_years = 5
+# A claim backed only by sources of these kinds is flagged, not stated as fact.
+weak_kinds = ["tertiary"]
+
+# A host whose "blog." subdomain is the institution speaking, not a company's marketing:
+# listed here by name, above the blog rule. Every other blog subdomain is tertiary, even on a
+# host whose documentation is primary (blog.python.org, blog.github.com, blog.pypi.org).
+[[rule]]
+kind = "primary"
+host = "europa.eu"
+host_prefix = "blog"
+
+# A blog by its address: the first label of a host ("blog.example.org") or a blog-only host.
+[[rule]]
+kind = "tertiary"
+host_prefix = "blog"
+
+[[rule]]
+kind = "tertiary"
+host = "github.blog"
+
+[[rule]]
+kind = "tertiary"
+host = "stackoverflow.blog"
+
+# A path inside a site that is otherwise rated higher: threads and pull requests are people
+# talking, not the project's word.
+[[rule]]
+kind = "tertiary"
+host = "github.com"
+path = "/issues/"
+
+[[rule]]
+kind = "tertiary"
+host = "github.com"
+path = "/pull/"
+
+[[rule]]
+kind = "tertiary"
+host = "github.com"
+path = "/discussions/"
+
+[[rule]]
+kind = "tertiary"
+host = "gist.github.com"
+
+# Forums, social, hosted blogs and user content: anyone can publish there. Vendor blogs are
+# tertiary on purpose (a launch post argues for the product), so the tertiary hosts and blog
+# addresses come before the primary hosts below.
+[[rule]]
+kind = "tertiary"
+host = "linkedin.com"
+
+[[rule]]
+kind = "tertiary"
+host = "medium.com"
+
+[[rule]]
+kind = "tertiary"
+host = "substack.com"
+
+[[rule]]
+kind = "tertiary"
+host = "dev.to"
+
+[[rule]]
+kind = "tertiary"
+host = "hashnode.dev"
+
+[[rule]]
+kind = "tertiary"
+host = "blogspot.com"
+
+[[rule]]
+kind = "tertiary"
+host = "wordpress.com"
+
+[[rule]]
+kind = "tertiary"
+host = "reddit.com"
+
+[[rule]]
+kind = "tertiary"
+host = "ycombinator.com"
+
+[[rule]]
+kind = "tertiary"
+host = "stackoverflow.com"
+
+[[rule]]
+kind = "tertiary"
+host = "stackexchange.com"
+
+[[rule]]
+kind = "tertiary"
+host = "quora.com"
+
+[[rule]]
+kind = "tertiary"
+host = "x.com"
+
+[[rule]]
+kind = "tertiary"
+host = "twitter.com"
+
+[[rule]]
+kind = "tertiary"
+host = "facebook.com"
+
+[[rule]]
+kind = "tertiary"
+host = "youtube.com"
+
+[[rule]]
+kind = "tertiary"
+host = "docs.google.com"
+
+[[rule]]
+kind = "tertiary"
+host = "drive.google.com"
+
+[[rule]]
+kind = "tertiary"
+host = "sites.google.com"
+
+[[rule]]
+kind = "tertiary"
+host = "notion.site"
+
+[[rule]]
+kind = "tertiary"
+host = "notion.so"
+
+[[rule]]
+kind = "tertiary"
+host = "deepwiki.com"
+
+[[rule]]
+kind = "tertiary"
+host = "grokipedia.com"
+
+# Repositories: the project's own files.
+[[rule]]
+kind = "primary"
+host = "github.com"
+
+[[rule]]
+kind = "primary"
+host = "raw.githubusercontent.com"
+
+# Standards, papers, government and statistics.
+[[rule]]
+kind = "primary"
+host = "gov"
+
+[[rule]]
+kind = "primary"
+host = "gov.uk"
+
+[[rule]]
+kind = "primary"
+host = "gouv.fr"
+
+[[rule]]
+kind = "primary"
+host = "service-public.fr"
+
+[[rule]]
+kind = "primary"
+host = "int"
+
+[[rule]]
+kind = "primary"
+host = "europa.eu"
+
+[[rule]]
+kind = "primary"
+host = "arxiv.org"
+
+[[rule]]
+kind = "primary"
+host = "doi.org"
+
+[[rule]]
+kind = "primary"
+host = "ietf.org"
+
+[[rule]]
+kind = "primary"
+host = "rfc-editor.org"
+
+[[rule]]
+kind = "primary"
+host = "w3.org"
+
+[[rule]]
+kind = "primary"
+host = "iso.org"
+
+[[rule]]
+kind = "primary"
+host = "nature.com"
+
+[[rule]]
+kind = "primary"
+host = "science.org"
+
+[[rule]]
+kind = "primary"
+host = "acm.org"
+
+[[rule]]
+kind = "primary"
+host = "ieee.org"
+
+[[rule]]
+kind = "primary"
+host = "springer.com"
+
+[[rule]]
+kind = "primary"
+host = "python.org"
+
+[[rule]]
+kind = "primary"
+host = "pypi.org"
+
+[[rule]]
+kind = "primary"
+host = "readthedocs.io"
+
+[[rule]]
+kind = "primary"
+host = "readthedocs.org"
+
+# Universities: papers and course pages are real, but a student's page there is not the
+# institution speaking.
+[[rule]]
+kind = "secondary"
+host = "edu"
+
+[[rule]]
+kind = "secondary"
+host = "ac.uk"
+
+# News and encyclopedias.
+[[rule]]
+kind = "secondary"
+host = "wikipedia.org"
+
+[[rule]]
+kind = "secondary"
+host = "britannica.com"
+
+[[rule]]
+kind = "secondary"
+host = "reuters.com"
+
+[[rule]]
+kind = "secondary"
+host = "apnews.com"
+
+[[rule]]
+kind = "secondary"
+host = "bbc.com"
+
+[[rule]]
+kind = "secondary"
+host = "bbc.co.uk"
+
+[[rule]]
+kind = "secondary"
+host = "nytimes.com"
+
+[[rule]]
+kind = "secondary"
+host = "theguardian.com"
+
+[[rule]]
+kind = "secondary"
+host = "arstechnica.com"
+
+[[rule]]
+kind = "secondary"
+host = "wired.com"
+
+[[rule]]
+kind = "secondary"
+host = "lemonde.fr"
+
+# A blog by its path alone: after every host above, so a government or encyclopedia page whose
+# path says "blog" keeps its host's kind.
+[[rule]]
+kind = "tertiary"
+path = "/blog/"
+
+[[rule]]
+kind = "tertiary"
+path = "/blogs/"
+
+# A vendor's or project's own documentation, by its address. Last, so no host above is overruled
+# by a word in its URL.
+[[rule]]
+kind = "primary"
+host_prefix = "docs"
+
+[[rule]]
+kind = "primary"
+host_prefix = "developer"
+
+[[rule]]
+kind = "primary"
+host_prefix = "developers"
+
+[[rule]]
+kind = "primary"
+path = "/docs/"
+
+# Sites where each subdomain or path is a different author, so two of them are two sites, not
+# one. A host under one of these keeps one more label as its domain.
+[suffixes]
+shared = ["github.io", "gitlab.io", "blogspot.com", "wordpress.com", "substack.com",
+  "hashnode.dev", "netlify.app", "vercel.app", "pages.dev", "herokuapp.com", "web.app",
+  "s3.amazonaws.com", "amazonaws.com", "cloudfront.net", "gov.uk", "co.uk", "org.uk", "ac.uk",
+  "gouv.fr", "com.au", "co.jp", "co.nz", "co.za", "com.br"]
+
+# Units after a number. Two claims with the same number and another unit ("10 MB", "10 GB") are
+# different findings. Each group lists the spellings of one unit; the first is its name. A unit
+# is a measure (bytes, seconds, metres, a currency, a percent), never an ordinary noun. A rate
+# written "a/b" ("MB/s") is its own unit. Your own rules file (PRONIS_RESEARCH_SOURCE_RULES)
+# cannot add units yet: this table is read from this file only.
+[units]
+groups = [
+  ["b", "byte", "bytes"], ["kb", "kilobyte", "kilobytes"], ["mb", "megabyte", "megabytes"],
+  ["gb", "gigabyte", "gigabytes"], ["tb", "terabyte", "terabytes"],
+  ["kib"], ["mib"], ["gib"], ["tib"],
+  ["ms", "millisecond", "milliseconds"], ["s", "sec", "secs", "second", "seconds"],
+  ["min", "mins", "minute", "minutes"], ["h", "hr", "hrs", "hour", "hours"],
+  ["day", "days"], ["week", "weeks"], ["month", "months"], ["year", "years", "yr", "yrs"],
+  ["%", "percent", "pct"], ["x"],
+  ["hz"], ["khz"], ["mhz"], ["ghz"], ["w", "watt", "watts"], ["kw"], ["mah"], ["wh"], ["kwh"],
+  ["mm", "millimeter", "millimeters", "millimetre", "millimetres"],
+  ["cm", "centimeter", "centimeters", "centimetre", "centimetres"],
+  ["m", "meter", "meters", "metre", "metres"],
+  ["km", "kilometer", "kilometers", "kilometre", "kilometres"],
+  ["kg", "kilogram", "kilograms"], ["g", "gram", "grams"],
+  ["°c", "celsius"], ["°f", "fahrenheit"],
+  ["eur", "euro", "euros"], ["usd", "dollar", "dollars"], ["gbp", "pound", "pounds"],
+]
+# A currency symbol before a number names its unit.
+symbols = { "$" = "usd", "€" = "eur", "£" = "gbp" }
+# Words that scale the number before them. A one-letter one counts only written against the
+# number ("10m"); "10 m" is metres.
+[units.magnitudes]
+thousand = 1000
+k = 1000
+million = 1000000
+m = 1000000
+billion = 1000000000
+bn = 1000000000

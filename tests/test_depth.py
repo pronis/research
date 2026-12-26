@@ -30,6 +30,8 @@ from research.synth import (
 )
 from research.wiki import Wiki
 
+from .conftest import strip_ratings
+
 PRESENTERS = (PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE)
 QUESTION = "what replaced flake8 and isort in python linting"
 ANGLE_1 = "what is ruff and what does it replace"
@@ -283,7 +285,7 @@ def test_the_default_depth_is_normal(monkeypatch):
 
 # --- ask --no-save ----------------------------------------------------------------
 
-CLAIM_KEYS = {"text", "url", "quote"}
+CLAIM_KEYS = {"text", "url", "quote", "rating", "weak"}
 
 
 def _cli_ask(wiki, base, **kw):
@@ -328,7 +330,9 @@ def test_a_paraphrased_claim_has_a_null_quote(make_server, tmp_path):
             search_kwargs={"search_fn": searcher(base, {QUESTION: ["a"]}, []),
                            "limiter": RateLimiter(0)},
         )
-    assert out["claims"] == [{"text": "Claim from a.", "url": f"{base}/a", "quote": None}]
+    (claim,) = out["claims"]
+    assert (claim["text"], claim["url"], claim["quote"]) == ("Claim from a.", f"{base}/a", None)
+    assert claim["rating"]
 
 
 def test_no_save_writes_nothing_and_commits_nothing_and_keeps_no_question(
@@ -360,7 +364,7 @@ def test_a_saved_ask_still_commits_and_records_the_question(make_server, tmp_pat
     wiki = Wiki(tmp_path / "review" / "wiki")
     with make_server(WebHandler) as base:
         out = _cli_ask(wiki, base)
-    assert wiki.path(out["slug"]).read_text() == out["markdown"]
+    assert wiki.path(out["slug"]).read_text() == strip_ratings(out["markdown"])
     assert json.loads(cli.RUNS.read_text().splitlines()[0])["question"] == QUESTION[:120]
 
 

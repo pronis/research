@@ -13,6 +13,7 @@ land on.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -54,17 +55,35 @@ class ReviewDir:
             _run(self.root, "config", "user.name", "pronis-review-bot")
             _run(self.root, "config", "user.email", "review@localhost")
 
-    def write(self, kind: str, relpath: str, content: str, *, note: str | None = None) -> str:
+    def write(
+        self,
+        kind: str,
+        relpath: str,
+        content: str,
+        *,
+        note: str | None = None,
+        also: Sequence[str] = (),
+    ) -> str:
         """Write one file under `kind/relpath` and commit it as one pass.
+
+        `also` names other files under `kind` (written by the caller already) that join the
+        same commit when they exist; one that is absolute or leaves `kind` raises ``ValueError``.
+        `restore` still puts back one path, so undoing the page leaves its sidecar as it is.
 
         Returns the short commit hash. A no-op write (content unchanged)
         still commits nothing new — `git commit` refuses an empty diff, so
         callers can write on every pass without checking first.
         """
+        base = (self.root / kind).resolve()
+        for name in also:
+            beside_path = (base / name).resolve()
+            if not name or Path(name).is_absolute() or not beside_path.is_relative_to(base):
+                raise ValueError(f"also: {name!r} must be a path inside {kind}/")
         path = self.root / kind / relpath
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content)
-        _run(self.root, "add", "--", f"{kind}/{relpath}")
+        beside = [f"{kind}/{p}" for p in also if (self.root / kind / p).exists()]
+        _run(self.root, "add", "--", f"{kind}/{relpath}", *beside)
         staged = _run(self.root, "diff", "--cached", "--name-only")
         if not staged.strip():
             return self.head()

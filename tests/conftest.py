@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -49,3 +50,14 @@ def fetch_may_reach_the_fake_server(monkeypatch):
     from research import fetch
 
     monkeypatch.setattr(fetch, "ALLOW_LOOPBACK", True)
+
+
+def strip_ratings(markdown: str) -> str:
+    """Returned page text minus each claim's rating: the page file as written."""
+    stripped = re.sub(
+        r" · (?:primary|secondary|tertiary|unrated|local) · [^·\n]+ · [^·\n]+(?= · \^c-)",
+        "",
+        markdown,
+    )
+    assert stripped != markdown, "no rating was on any claim line"
+    return stripped
