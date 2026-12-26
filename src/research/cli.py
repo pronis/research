@@ -232,7 +232,8 @@ def _ask(
     warning = None
     if wiki is not None:
         try:
-            rating.save(wiki.root, slug, result.source_ratings, result.claim_ratings.values())
+            claims = result.claim_ratings.values()
+            rating.save(wiki.root, slug, result.source_ratings, claims, result.settled)
             stored = rating.load(wiki.root, slug)
         except (rating.RatingsError, OSError) as exc:
             # The page is written already: a damaged or unwritable file never loses the answer.

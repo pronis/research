@@ -232,10 +232,11 @@ def run_lent(
 def lent_answer(result: dict[str, Any]) -> str:
     """The digest, the findings citing their pages by number, then each page once.
 
-    The same text as context's `guest_research.answer`, except that a finding only blogs,
-    forums or posts back ends with ``LENT_WEAK``: the digest calls those opinions, so the list
-    must not number them as plain findings. Context ignores the `weak` key it is sent, so
-    until it adds the same suffix its guest answer lists them unmarked.
+    The same text as context's `guest_research.answer`, which carries the same ``weak`` suffix
+    (its test pins the same literal as ``test_the_lent_answer_marks_a_weak_finding`` here):
+    a finding only blogs, forums or posts back ends with ``LENT_WEAK``, because the digest
+    calls those opinions and the list must not number them as plain findings. A research
+    without the `weak` key gives the unmarked text.
     """
     lines = [str(result.get("digest") or "").strip()]
     claims = [c for c in result.get("claims") or [] if isinstance(c, dict) and c.get("text")]

@@ -346,6 +346,8 @@ class ResearchResult:
     # Rating of every source read, and of every claim kept (claim id -> rating): see rating.py.
     source_ratings: list[SourceRating] = field(default_factory=list)
     claim_ratings: dict[str, ClaimRating] = field(default_factory=dict)
+    # Ids of the claims the page took on this run (not duplicates, not rejected).
+    settled: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -1453,4 +1455,5 @@ def research(
         dropped=[url for report in reports for url in report.dropped],
         source_ratings=source_ratings,
         claim_ratings=claim_ratings,
+        settled=frozenset(settled),
     )

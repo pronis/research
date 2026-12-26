@@ -306,7 +306,10 @@ def _score(rows, rules):
 
 
 def test_held_out_links_labelled_by_hand_before_the_classifier_ran(rules):
-    """Floors sit one link below what the shipped rules score on 2026-12-26 (40%, 46%, 12 rated).
+    """Floors sit one link below what the shipped rules score on 2026-12-26.
+
+    The score is 40%, 46% on the unseen runs, and 12 rated of which 10 are right (83%, the
+    floor is 9 of 12, 75%).
 
     The margin is one link's worth, so a single relabel does not trip them; a rule change must
     not lower the score further.

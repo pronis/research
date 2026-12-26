@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import fcntl
 import functools
+import hashlib
 import ipaddress
 import json
 import os
@@ -21,6 +22,7 @@ import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -40,8 +42,12 @@ _GENERIC_SECOND_LEVELS = frozenset({"co", "com", "org", "net", "gov", "edu", "ac
 # Content words (4+ characters) say what a claim is about; the numbers and the negators
 # below say what it asserts, so two claims differing in either are never the same finding.
 _WORD = re.compile(r"[a-z0-9]{4,}")
-# A number and the word right after it ("10 MB", "5 years", "40%"): 10 MB and 10 GB differ.
-_QUANTITY = re.compile(r"(\d+(?:[.,]\d+)*)\s*(%|[a-z]+)?")
+# A quantity: an optional currency symbol and minus, the number, then up to two words, a
+# magnitude ("million") and a unit ("MB/s", "year", "°c"), joined by a space or a hyphen.
+_QUANTITY = re.compile(
+    r"(?P<sym>[$€£])?\s?(?P<neg>(?<!\w)-)?(?P<num>\d+(?:[.,]\d+)*)"
+    r"(?:(?P<gap1>[\s-])?(?P<w1>%|°?[a-z]+(?:/[a-z]+)?)(?:[\s-](?P<w2>°?[a-z]+(?:/[a-z]+)?))?)?"
+)
 _THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
 _NEGATOR = re.compile(
     r"\b(?:not|no|never|without|cannot|nor|none|neither|ne|pas|aucune?|jamais|sans)\b"
@@ -86,6 +92,18 @@ class Rules:
     similar: float
     old_years: int
     weak_kinds: frozenset[str]
+
+
+def rules_version(rules: Rules) -> str:
+    """A short hash of everything that decides a rating: the effective rules, the settings,
+    the unit table and the classifier's own version. A stored label made under another
+    version is replaced, never kept as "stronger"."""
+    basis = json.dumps(
+        [CLASSIFIER_VERSION, rules.rules, rules.similar, rules.old_years,
+         sorted(rules.weak_kinds), _unit_table()],
+        sort_keys=True,
+    )
+    return hashlib.sha1(basis.encode()).hexdigest()[:12]
 
 
 _RULE_KEYS = ("host", "host_prefix", "path")
@@ -248,6 +266,7 @@ class SourceRating:
     published_from: str | None
     retrieved: str
     old: bool
+    rules_version: str = ""
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -258,24 +277,84 @@ def rate_source(url: str, text: str, retrieved: str, rules: Rules) -> SourceRati
     this_year = int(retrieved[:4])
     year, how = published(url, text, this_year)
     old = year is not None and this_year - int(year) > rules.old_years
-    return SourceRating(url, domain_of(url), kind, rule, year, how, retrieved, old)
+    return SourceRating(
+        url, domain_of(url), kind, rule, year, how, retrieved, old, rules_version(rules)
+    )
 
 
 def words(text: str) -> frozenset[str]:
     return frozenset(_WORD.findall(text.lower()))
 
 
+CLASSIFIER_VERSION = 1  # bump when the classifier's code changes what a rule table decides
+
+
+@functools.cache
+def _unit_table() -> dict[str, Any]:
+    return tomllib.loads(DEFAULT_RULES.read_text())["units"]
+
+
+def _unit_groups() -> list[list[str]]:
+    return _unit_table()["groups"]
+
+
 @functools.cache
 def _unit_names() -> dict[str, str]:
     """Every spelling of a unit to its first spelling in the ``[units]`` table."""
-    groups = tomllib.loads(DEFAULT_RULES.read_text())["units"]["groups"]
-    return {spelling: group[0] for group in groups for spelling in group}
+    return {spelling: group[0] for group in _unit_groups() for spelling in group}
 
 
-def _number(text: str) -> str:
-    """1,000 and 1000 and 1000.0 are one number; "3,5" is a decimal comma."""
-    plain = text.replace(",", "") if _THOUSANDS.fullmatch(text) else text.replace(",", ".")
-    return f"{float(plain):g}"
+def _decimal(text: str) -> Decimal | None:
+    """The value of a written number, or ``None`` when it is not one (a version, an address).
+
+    1,000 and 1000.0 are one number; "3,5" is a decimal comma; "1.000,5" is European. Two or
+    more dots, or commas that are not thousands, are not a quantity: the caller keeps the
+    raw text and compares it exactly.
+    """
+    if _THOUSANDS.fullmatch(text):
+        plain = text.replace(",", "")
+    elif "." in text and "," in text:
+        dot, comma = text.rfind("."), text.rfind(",")
+        if text.count(".") > 1 and text.count(",") == 1 and comma > dot:
+            plain = text.replace(".", "").replace(",", ".")
+        elif text.count(",") > 1 and text.count(".") == 1 and dot > comma:
+            plain = text.replace(",", "")
+        else:
+            return None
+    elif text.count(",") == 1:
+        plain = text.replace(",", ".")
+    elif text.count(".") > 1 or "," in text:
+        return None
+    else:
+        plain = text
+    try:
+        return Decimal(plain)
+    except InvalidOperation:
+        return None
+
+
+def _quantity(m: re.Match[str]) -> tuple[str, str]:
+    """(value, unit) of one match; a raw string stands for a number that is not a quantity."""
+    table, names = _unit_table(), _unit_names()
+    magnitudes: dict[str, int] = table["magnitudes"]
+    value = _decimal(m["num"])
+    unit_words = [w for w in (m["w1"], m["w2"]) if w]
+    scale = 1
+    # A one-letter magnitude (10m, 3k) only when written right against the number: "10 m" is metres.
+    if unit_words and (word := unit_words[0]) in magnitudes and (len(word) > 1 or not m["gap1"]):
+        scale = magnitudes[word]
+        unit_words = unit_words[1:]
+    word = unit_words[0] if unit_words else ""
+    if "/" in word:  # a rate is its own unit: MB/s is neither MB nor s
+        unit = "/".join(names.get(part, part) for part in word.split("/"))
+    else:
+        unit = names.get(word, "")
+    if m["sym"] and not unit:
+        unit = table["symbols"][m["sym"]]
+    if value is None:
+        return ("-" if m["neg"] else "") + m["num"], unit
+    value = -value * scale if m["neg"] else value * scale
+    return format(value.normalize(), "f"), unit
 
 
 def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
@@ -284,11 +363,7 @@ def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
     A quantity is a number and, when the word after it is a known unit, that unit.
     """
     low = text.lower().replace("’", "'")
-    units = _unit_names()
-    quantities = frozenset(
-        (_number(number), units.get(word, "") if word else "")
-        for number, word in _QUANTITY.findall(low)
-    )
+    quantities = frozenset(_quantity(m) for m in _QUANTITY.finditer(low))
     return quantities, bool(_NEGATOR.search(low))
 
 
@@ -313,6 +388,7 @@ class ClaimRating:
     weak: bool
     label: str
     weak_backers: int = 0  # how many of ``corroborators`` are of a weak kind
+    rules_version: str = ""
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -346,6 +422,7 @@ def rate_claims(
     a restating URL; corroboration counts distinct domains other than the claim's own.
     """
     triples = list(claims)
+    version = rules_version(rules)
     out: dict[str, ClaimRating] = {}
     for claim_id, text, url in triples:
         own = domain_of(url)
@@ -366,6 +443,7 @@ def rate_claims(
             kinds <= rules.weak_kinds,
             label(rating, len(support) - weak_backers, weak_backers),
             weak_backers,
+            version,
         )
     return out
 
@@ -443,28 +521,52 @@ def _strength(claim: Mapping[str, Any]) -> tuple[bool, int]:
 
 
 def save(
-    wiki_root: Path, slug: str, sources: Iterable[SourceRating], claims: Iterable[ClaimRating]
+    wiki_root: Path,
+    slug: str,
+    sources: Iterable[SourceRating],
+    claims: Iterable[ClaimRating],
+    settled: Collection[str] = (),
 ) -> None:
     """Merge into the page's file: an older run's sources and claims stay.
 
-    A claim already stored is replaced only by a rating at least as strong (not weak, then
-    more other sites backing it): a re-ask that read fewer sources must not turn the label
-    a duplicate already carries into a weaker one.
+    A stored claim is replaced by this run's rating when any of these holds, else it is kept:
+    it was rated under other rules (``rules_version``: a fixed rule must be able to clear a
+    wrong label), the page took the claim on this run (``settled``: the page lists it by this
+    run's rating, so the store must say the same), or the new rating is at least as strong
+    (not weak, then more other sites backing it). A duplicate of a claim the page already
+    carries, rated from fewer sources, never weakens the label it has.
+
+    A source's entry is replaced when it is new, was rated under other rules, or when any
+    claim was replaced, so a claim's label and the source it quotes never disagree.
     """
     path = ratings_path(wiki_root, slug)
     with _locked(path):
         stored = load(wiki_root, slug)
-        stored["sources"] |= {s.url: s.to_json() for s in sources}
+        replaced = False
         for c in claims:
             new, was = c.to_json(), stored["claims"].get(c.claim_id)
-            if was is None or _strength(new) >= _strength(was):
+            if (
+                was is None
+                or was.get("rules_version") != c.rules_version
+                or c.claim_id in settled
+                or _strength(new) >= _strength(was)
+            ):
                 stored["claims"][c.claim_id] = new
+                replaced = True
+        for s in sources:
+            was = stored["sources"].get(s.url)
+            if replaced or was is None or was.get("rules_version") != s.rules_version:
+                stored["sources"][s.url] = s.to_json()
         tmp = path.with_name(f"{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
         try:
             tmp.write_text(json.dumps(stored, indent=1, sort_keys=True))
             tmp.replace(path)
         finally:
             tmp.unlink(missing_ok=True)
+
+
+_CLAIM_KEYS = ("weak", "corroborators", "label")
+_SOURCE_KEYS = ("url", "kind")
 
 
 def load(wiki_root: Path, slug: str) -> dict[str, dict[str, Any]]:
@@ -476,6 +578,10 @@ def load(wiki_root: Path, slug: str) -> dict[str, dict[str, Any]]:
         data = json.loads(path.read_text())
         if not (isinstance(data["sources"], dict) and isinstance(data["claims"], dict)):
             raise TypeError("sources and claims must be objects")
+        for part, keys in (("claims", _CLAIM_KEYS), ("sources", _SOURCE_KEYS)):
+            for name, entry in data[part].items():
+                if not isinstance(entry, dict) or not set(keys) <= set(entry):
+                    raise TypeError(f"{part} entry {name!r} lacks one of {keys}")
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RatingsError(f"{path}: unreadable rating file ({exc})") from exc
     return data
