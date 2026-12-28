@@ -74,7 +74,9 @@ from .polite import RateLimiter
 from .pronis_env import env
 from .rating import (
     ClaimRating,
+    Rules,
     SourceRating,
+    classify,
     host_of,
     load_or_warn,
     load_rules,
@@ -904,6 +906,14 @@ def _web_sources(
     return _read_sources(results, max_sources=max_sources, limiter=limiter), reasons, critic_error
 
 
+def _weaker(kept: Claim, new: Claim, rules: Rules) -> bool:
+    weak = rules.weak_kinds
+    return (
+        classify(kept.source_url or "", rules)[0] in weak
+        and classify(new.source_url or "", rules)[0] not in weak
+    )
+
+
 def _place_run(
     question: str,
     place: str,
@@ -913,8 +923,12 @@ def _place_run(
     chat: ChatFn,
     wiki_pages: Sequence[str],
     stop: StopFn = lambda report, step: False,
+    rules: Rules | None = None,
 ) -> PlaceReport:
     """One place, one source per model call, starting from an empty report.
+
+    With ``rules``, a duplicate claim from a non-weak source replaces the kept one whose
+    source is a weak kind, so the mark never depends on which source was read first.
 
     ``stop(report, step)`` is asked after each source (``step`` sources read so far);
     True ends the place there and marks the report ``stopped``.
@@ -964,6 +978,9 @@ def _place_run(
                     known[_same_text(claim.text)] = claim
                     report.claims.append(claim)
                     added += 1
+                elif rules and _weaker(kept, claim, rules):
+                    report.claims[report.claims.index(kept)] = claim
+                    known[_same_text(claim.text)] = claim
             report.quiet = 0 if added else report.quiet + 1
             report.unverified += step_unverified
             report.confidence.update(step_confidence)
@@ -1413,7 +1430,7 @@ def research(
             report = _place_run(
                 ask, place, pages, max_sources=max_sources,
                 chat=_step_chat(chat, purpose, "research synthesis"),
-                wiki_pages=wiki_pages, stop=chosen.stop,
+                wiki_pages=wiki_pages, stop=chosen.stop, rules=rules,
             )
             report.angle = angle
             read_urls.update(source.url for source in report.sources)

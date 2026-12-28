@@ -320,7 +320,7 @@ def weak_question(claim_id: str, text: str, rule: str) -> str:
     """The open question for a weak claim; ``rule`` is ``weak_rule``: what the setting says."""
     return (
         f"{weak_key(claim_id)}{text} — limited support in the sources checked: only sources "
-        f"rated {rule} back this; treat it as an opinion until a source of another kind says it."
+        f"rated {rule} back this; treat it as an opinion."
     )
 
 
@@ -393,6 +393,7 @@ def _strength(claim: Mapping[str, Any]) -> bool:
 def replaces(was: Mapping[str, Any] | None, new: ClaimRating, settled: Collection[str]) -> bool:
     """Whether this run's rating replaces the stored one: the one rule ``save`` and the page
     both follow, so the file, the WEAK lines and what the cockpit reads never disagree."""
+    # The strength clause is a guard: within one rules version weak depends only on the source kind.
     return (
         was is None
         or was.get("rules_version") != new.rules_version

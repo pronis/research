@@ -234,3 +234,21 @@ def test_each_step_is_printed_as_it_happens_only_when_asked(tmp_path, monkeypatc
         "progress: Dropped file:///docs/note.md: context proxy did not answer: timed out",
         "progress: Writing the report from 1 claim",
     ]
+
+
+@pytest.mark.parametrize("blog_first", [True, False])
+def test_a_duplicate_keeps_the_stronger_source_whatever_the_reading_order(blog_first):
+    from research.rating import load_rules
+
+    text = "the gateway starts a research run per question"
+    blog = FetchedPage(url="https://someone.medium.com/post", text=text, fetched_at="2026-12-28")
+    docs = FetchedPage(url="https://docs.python.org/3/x.html", text=text, fetched_at="2026-12-28")
+    pages = [blog, docs] if blog_first else [docs, blog]
+    reply = lambda n: json.dumps({"digest": "d", "claims": [{"text": text, "source": n}]})  # noqa: E731
+    replies = iter([reply(1), reply(2)])
+    rules = load_rules()
+    report = synth._place_run(
+        QUESTION, "web", pages, max_sources=2, chat=lambda _: next(replies), wiki_pages=[],
+        rules=rules,
+    )
+    assert [c.source_url for c in report.claims] == [docs.url]
