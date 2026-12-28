@@ -288,22 +288,30 @@ def rate_source(url: str, text: str, retrieved: str, rules: Rules) -> SourceRati
     )
 
 
-# A wire dateline ("BRUSSELS (Reuters) -", "PARIS, Dec 3 (AFP) —") says where, never what.
-_DATELINE = re.compile(
-    r"\A\s*[A-Z\u00C0-\u00DE][A-Z\u00C0-\u00DE .'-]*(?:,\s*[A-Za-z]{3,9}\.?\s\d{1,2})?"
-    r"\s*\([^()]{2,30}\)\s*[-\u2013\u2014]\s*"
+# A wire dateline ("BRUSSELS (Reuters) -", "PARIS, Dec 3 (AFP) \u2014") says where, never what: only
+# a known agency in the parentheses counts, so "NASA (Artemis) -" is content. Every piece is
+# bounded and the pieces do not overlap, so a long run of spaces cannot make it backtrack.
+WIRE_AGENCIES = (
+    "Reuters", "AP", "AFP", "Bloomberg", "Belga", "dpa", "ANSA", "EFE", "Xinhua", "Kyodo", "PA",
+    "UPI", "TASS",
 )
-_DOTTED = re.compile(r"(?<![^\W_])(?:[^\W\d_]\.){2,}")
+_DATELINE = re.compile(
+    r"\A\s*[A-Z\u00C0-\u00DE][A-Z\u00C0-\u00DE .'-]{0,40}"
+    r"(?:,\s?[A-Za-z]{3,9}\.?\s\d{1,2})?"
+    rf"\s?\((?i:{'|'.join(WIRE_AGENCIES)})\)\s?[-\u2013\u2014]\s?"
+)
+# Only an entity that ends in its semicolon: "&section=2" and "&copy2024" are text.
+_ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z]+);")
 
 
 def _fold(text: str) -> str:
-    """One spelling of a text, for comparison only: composed accents (an NFD é equals an NFC é),
-    then none (café is cafe), HTML entities decoded, a leading wire dateline dropped, dotted
-    abbreviations joined (U.S. is US), case folded. None of these changes a word's meaning."""
-    text = _DATELINE.sub("", unicodedata.normalize("NFC", html.unescape(text)), count=1)
-    text = unicodedata.normalize("NFD", text.casefold().replace("\u2019", "'"))
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    return _DOTTED.sub(lambda m: m[0].replace(".", ""), text)
+    """One spelling of a text, for comparison only: composed accents (an NFD \u00e9 equals an NFC
+    \u00e9), case folded, quotes unified, HTML entities ending in a semicolon decoded and a leading
+    wire-agency dateline dropped. Nothing else is folded: an accent, a dotted abbreviation or a
+    word can change what a claim says."""
+    text = _ENTITY.sub(lambda m: html.unescape(m[0]), text)
+    text = _DATELINE.sub("", unicodedata.normalize("NFC", text), count=1)
+    return text.casefold().replace("\u2019", "'")
 
 
 def words(text: str) -> frozenset[str]:

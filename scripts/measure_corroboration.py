@@ -5,10 +5,11 @@ re-rates every page's claims offline with `rate_claims` and the shipped rules, a
 runs, claims, claims with at least one confident (SAME) corroborator on another domain, and
 claims with only a RELATED one. Nothing is written; claim text is never printed.
 
-Run: `engine/.venv/bin/python scripts/measure_corroboration.py [WIKI_DIR] [--src DIR]`.
-WIKI_DIR defaults to `var/review/wiki`. `--src DIR` imports `research` from DIR instead of
-this checkout, so the same script measures an older matcher (`git archive <rev> src | tar -x
--C DIR`, then `--src DIR/src`): that is how the before/after figure is made.
+Run, from the research repo's root: `uv run --no-sync python scripts/measure_corroboration.py
+[WIKI_DIR] [--src DIR]`. WIKI_DIR defaults to `var/review/wiki`. `--src DIR` imports `research`
+from DIR instead of this checkout, so the same script measures an older matcher
+(`git archive <rev> src | tar -x -C TMP`, then `--src TMP/src`): that is how the before/after
+figure is made.
 
 Why: a source warning clears only when another site restates the claim, and the matcher only
 accepts a confident restatement; the rate at which that happens decides whether the warning
@@ -30,6 +31,9 @@ def main(argv: list[str]) -> int:
     args = list(argv)
     if "--src" in args:
         i = args.index("--src")
+        if i + 1 >= len(args):
+            print("usage: measure_corroboration.py [WIKI_DIR] [--src DIR]", file=sys.stderr)
+            return 2
         sys.path.insert(0, str(Path(args[i + 1]).resolve()))
         del args[i : i + 2]
     wiki = Path(args[0] if args else "var/review/wiki")

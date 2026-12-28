@@ -374,8 +374,9 @@ TRIVIAL = [
     ("BRUSSELS (Reuters) - The council approved the plan", "The council approved the plan"),
     ("PARIS, Dec 3 (AFP) \u2014 The council approved the plan", "The council approved the plan"),
     ("Tom &amp; Jerry won the 2024 prize", "Tom & Jerry won the 2024 prize"),
-    ("The U.S. approved the plan", "The US approved the plan"),
-    ("The caf\u00e9 opened in 2024", "The cafe opened in 2024"),
+    ("It is on", "It is on"),
+    ("BRUSSELS (reuters) - The council approved the plan", "The council approved the plan"),
+    ("Tom &#38; Jerry won", "Tom &amp; Jerry won"),
 ]
 
 
@@ -400,3 +401,48 @@ STILL_CONTRADICTIONS = [
 @pytest.mark.parametrize(("a", "b"), STILL_CONTRADICTIONS)
 def test_a_normalisation_never_turns_a_contradiction_into_the_same_finding(a, b):
     assert not same_finding(a, b, 0.3) and not same_finding(b, a, 0.3)
+
+
+ACCENT_PAIRS = [
+    ("m\u00e1", "m\u1ea3"), ("\u304b", "\u304c"), ("\u0439", "\u0438"), ("papá", "papa"),
+    ("B\u00e4r", "Bar"), ("sch\u00f6n", "schon"), ("o\u00f9", "ou"), ("s\u00fbr", "sur"),
+    ("caf\u00e9", "cafe"),
+]
+
+
+@pytest.mark.parametrize(("a", "b"), ACCENT_PAIRS)
+def test_an_accent_is_never_folded(a, b):
+    a, b = f"The word is {a} here", f"The word is {b} here"
+    assert related_finding(a, b, 0.3) and not same_finding(a, b, 0.3)
+
+
+def test_a_dotted_abbreviation_is_not_the_pronoun():
+    a, b = "Trump told U.S. to leave", "Trump told us to leave"
+    assert not same_finding(a, b, 0.3) and not same_finding(b, a, 0.3)
+    assert not same_finding("The U.N. voted", "The un voted", 0.3)
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("NASA (Artemis) - launched in 2024", "launched in 2024"),
+        ("PARIS (Paris Agreement) - Rome rejected the plan", "Rome rejected the plan"),
+    ],
+)
+def test_a_parenthesis_that_is_not_a_wire_agency_is_content(a, b):
+    assert not same_finding(a, b, 0.3) and not same_finding(b, a, 0.3)
+
+
+def test_a_long_run_of_spaces_folds_fast():
+    import time
+
+    start = time.perf_counter()
+    for text in ("A" + " " * 50000, " " * 50000 + "A", "A" * 50000, "A (" + " " * 50000):
+        rating._fold(text)
+    assert time.perf_counter() - start < 0.1
+
+
+def test_only_an_entity_ending_in_a_semicolon_is_decoded():
+    assert rating._fold("a&section=2") == "a&section=2"
+    assert rating._fold("a &copy2024") == "a &copy2024"
+    assert rating._fold("a &copy; b") == "a \u00a9 b"
