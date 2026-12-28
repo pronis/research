@@ -17,8 +17,6 @@
 # A rule with several of them needs all of them.
 
 [settings]
-# Two claims are the same finding when this share of their words match (0 to 1).
-similar = 0.6
 # A source published more than this many years before it was read is shown as old.
 old_years = 5
 # A claim backed only by sources of these kinds is flagged, not stated as fact.
@@ -345,38 +343,3 @@ shared = ["github.io", "gitlab.io", "blogspot.com", "wordpress.com", "substack.c
   "hashnode.dev", "netlify.app", "vercel.app", "pages.dev", "herokuapp.com", "web.app",
   "s3.amazonaws.com", "amazonaws.com", "cloudfront.net", "gov.uk", "co.uk", "org.uk", "ac.uk",
   "gouv.fr", "com.au", "co.jp", "co.nz", "co.za", "com.br"]
-
-# Units after a number. Two claims with the same number and another unit ("10 MB", "10 GB") are
-# different findings. Each group lists the spellings of one unit; the first is its name. A unit
-# is a measure (bytes, seconds, metres, a currency, a percent), never an ordinary noun. A rate
-# written "a/b" ("MB/s") is its own unit. Your own rules file (PRONIS_RESEARCH_SOURCE_RULES)
-# cannot add units yet: this table is read from this file only.
-[units]
-groups = [
-  ["b", "byte", "bytes"], ["kb", "kilobyte", "kilobytes"], ["mb", "megabyte", "megabytes"],
-  ["gb", "gigabyte", "gigabytes"], ["tb", "terabyte", "terabytes"],
-  ["kib"], ["mib"], ["gib"], ["tib"],
-  ["ms", "millisecond", "milliseconds"], ["s", "sec", "secs", "second", "seconds"],
-  ["min", "mins", "minute", "minutes"], ["h", "hr", "hrs", "hour", "hours"],
-  ["day", "days"], ["week", "weeks"], ["month", "months"], ["year", "years", "yr", "yrs"],
-  ["%", "percent", "pct"], ["x"],
-  ["hz"], ["khz"], ["mhz"], ["ghz"], ["w", "watt", "watts"], ["kw"], ["mah"], ["wh"], ["kwh"],
-  ["mm", "millimeter", "millimeters", "millimetre", "millimetres"],
-  ["cm", "centimeter", "centimeters", "centimetre", "centimetres"],
-  ["m", "meter", "meters", "metre", "metres"],
-  ["km", "kilometer", "kilometers", "kilometre", "kilometres"],
-  ["kg", "kilogram", "kilograms"], ["g", "gram", "grams"],
-  ["°c", "celsius"], ["°f", "fahrenheit"],
-  ["eur", "euro", "euros"], ["usd", "dollar", "dollars"], ["gbp", "pound", "pounds"],
-]
-# A currency symbol before a number names its unit.
-symbols = { "$" = "usd", "€" = "eur", "£" = "gbp" }
-# Words that scale the number before them. A one-letter one counts only written against the
-# number ("10m"); "10 m" is metres.
-[units.magnitudes]
-thousand = 1000
-k = 1000
-million = 1000000
-m = 1000000
-billion = 1000000000
-bn = 1000000000

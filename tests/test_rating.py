@@ -1,4 +1,4 @@
-"""Source rating: the rubric on real-shaped links, corroboration, dates, output, weak claims.
+"""Source rating: the rubric on real-shaped links, dates, output, weak claims.
 
 The URLs in ``REAL_URLS`` are copied from pages a real run stored (``var/review/wiki``), so the
 rubric is tried on the links research actually meets, not on ones written to pass.
@@ -31,7 +31,6 @@ from research.rating import (
     rate_claims,
     rate_source,
     ratings_path,
-    same_finding,
     save,
     weak_key,
     weak_question,
@@ -94,7 +93,7 @@ def test_your_own_rules_win_and_settings_merge(tmp_path, monkeypatch):
     mine = load_rules()
     url = "https://pentestking.com/blog/reconnaissance"
     assert classify(url, mine)[0] == PRIMARY, "the owner's host rule beats the shipped /blog/ rule"
-    assert mine.old_years == 2 and mine.similar == 0.6
+    assert mine.old_years == 2
     monkeypatch.delenv("PRONIS_RESEARCH_SOURCE_RULES")
     assert classify(url, load_rules())[0] == TERTIARY, "read on every call, not at import"
 
@@ -146,8 +145,6 @@ def test_old_is_set_from_the_run_date_and_missing_date_is_never_old(rules):
     assert old.to_json()["published_from"] == "url", "the raw inputs are kept"
 
 
-# --- corroboration ----------------------------------------------------------------
-
 FACT = "Ruff is a Python linter written in Rust and replaces flake8."
 
 
@@ -155,67 +152,41 @@ def _rated(urls, rules):
     return {u: rate_source(u, "", "2026-12-26", rules) for u in urls}
 
 
-def test_corroboration_counts_distinct_other_domains(rules):
-    urls = [
-        "https://docs.astral.sh/ruff/",
-        "https://arxiv.org/abs/2507.21504",
-        "https://www.arxiv.org/pdf/2507.21504",  # same site as the one above
-        "https://en.wikipedia.org/wiki/Ruff",
-    ]
-    claims = [(f"c{i}", FACT, u) for i, u in enumerate(urls)]
-    out = rate_claims(claims, _rated(urls, rules), rules)
-    assert len(out) == 4
-    assert len(out["c0"].corroborators) == 2, "arxiv counts once, wikipedia once"
-    assert len(out["c1"].corroborators) == 2, "arxiv is not its own corroborator"
-    assert out["c0"].label.endswith("corroborated by 2")
-
-
-def test_a_run_dropped_restatement_still_counts_and_an_unrelated_claim_does_not(rules):
-    urls = ["https://a.example/x", "https://b.example/y", "https://c.example/z"]
-    claims = [("k1", FACT, urls[0]), ("k2", "The moon is made of rock and dust.", urls[1])]
-    out = rate_claims(claims, _rated(urls, rules), rules, {"k1": [urls[2], urls[0]]})
-    assert out["k1"].corroborators == (urls[2],)
-    assert out["k2"].corroborators == ()
-    assert same_finding(FACT, FACT.upper(), 0.6) and not same_finding(FACT, claims[1][1], 0.6)
-
-
 # --- the reader's line ------------------------------------------------------------
 
 
-def test_the_label_reads_kind_year_and_backing(rules):
+def test_the_label_reads_kind_and_year(rules):
     src = rate_source("https://arxiv.org/2025/01/x", "", "2026-12-26", rules)
-    assert label(src, 3) == "primary · 2025 · corroborated by 3"
-    assert label(src, 0) == "primary · 2025 · uncorroborated"
+    assert label(src) == "primary · 2025"
     undated = rate_source("https://pypi.org/project/x/", "", "2026-12-26", rules)
-    assert label(undated, 0) == "primary · undated · uncorroborated"
+    assert label(undated) == "primary · undated"
     old = rate_source("https://pypi.org/2010/01/x", "", "2026-12-26", rules)
-    assert label(old, 1) == "primary · 2010 (old) · corroborated by 1"
-    assert label(None, 0) == "unrated"
+    assert label(old) == "primary · 2010 (old)"
+    assert label(None) == "unrated"
 
 
 # --- weak claims ------------------------------------------------------------------
 
 
-def test_a_claim_only_a_blog_backs_is_weak_and_a_primary_backer_clears_it(rules):
+def test_a_claim_is_weak_by_its_own_source_and_nothing_clears_it(rules):
     blog, docs, news = (
         "https://themenonlab.blog/blog/ruff/",
         "https://docs.astral.sh/ruff/",
         "https://en.wikipedia.org/wiki/Ruff",
     )
-    lone = rate_claims([("a", FACT, blog)], _rated([blog], rules), rules)
+    lone = rate_claims([("a", blog)], _rated([blog], rules), rules)
     assert lone["a"].weak
-    backed = rate_claims([("a", FACT, blog), ("b", FACT, docs)], _rated([blog, docs], rules), rules)
-    assert not backed["a"].weak and not backed["b"].weak
-    two_blogs = [blog, "https://medium.com/@x/ruff"]
-    both = rate_claims(
-        [("a", FACT, two_blogs[0]), ("b", FACT, two_blogs[1])], _rated(two_blogs, rules), rules
+    same_text_elsewhere = rate_claims(
+        [("a", blog), ("b", docs)], _rated([blog, docs], rules), rules
     )
-    assert both["a"].weak and both["b"].weak, "two weak sites are still weak"
+    assert same_text_elsewhere["a"].weak, "another site saying the same thing clears nothing"
+    assert not same_text_elsewhere["b"].weak
     unknown = rate_claims(
-        [("a", FACT, "https://example.com/x")], _rated(["https://example.com/x"], rules), rules
+        [("a", "https://example.com/x")], _rated(["https://example.com/x"], rules), rules
     )
     assert not unknown["a"].weak, "an unrated host is not judged weak"
-    assert not rate_claims([("a", FACT, news)], _rated([news], rules), rules)["a"].weak
+    assert not rate_claims([("a", news)], _rated([news], rules), rules)["a"].weak
+    assert rate_claims([("a", "")], {}, rules)["a"].label == "unrated"
 
 
 def test_weak_kinds_is_a_setting(tmp_path):
@@ -223,7 +194,7 @@ def test_weak_kinds_is_a_setting(tmp_path):
     own.write_text('[settings]\nweak_kinds = ["tertiary", "secondary"]\n')
     strict = load_rules(own)
     wiki = "https://en.wikipedia.org/wiki/Ruff"
-    out = rate_claims([("a", FACT, wiki)], _rated([wiki], strict), strict)
+    out = rate_claims([("a", wiki)], _rated([wiki], strict), strict)
     assert out["a"].weak
 
 
@@ -249,7 +220,7 @@ def test_ratings_are_saved_merged_and_laid_over_the_markdown(tmp_path, rules):
     wiki.ingest(page, [claim], on="2026-12-26")
     url = claim.source_url
     src = rate_source(url, "", "2026-12-26", rules)
-    rating = rate_claims([(claim.id, claim.text, url)], {url: src}, rules)[claim.id]
+    rating = rate_claims([(claim.id, url)], {url: src}, rules)[claim.id]
     assert ratings_path(wiki.root, "ruff").parent.name == ".ratings"
     save(wiki.root, "ruff", [src], [rating])
     other = rate_source("https://arxiv.org/abs/1", "", "2026-12-26", rules)
@@ -264,7 +235,7 @@ def test_ratings_are_saved_merged_and_laid_over_the_markdown(tmp_path, rules):
 
 
 def test_a_history_line_is_never_decorated():
-    stored = {"claims": {"abcdef0123": {"label": "primary · 2025 · uncorroborated"}}, "sources": {}}
+    stored = {"claims": {"abcdef0123": {"label": "primary · 2025"}}, "sources": {}}
     text = "- 2026-12-26: replaced a claim · ^c-abcdef0123\n"
     assert annotate_markdown(text, stored) == text
 
@@ -280,10 +251,10 @@ def test_a_corrupt_rating_file_fails_loudly_not_as_unrated(tmp_path):
 def test_the_panel_shows_the_label_and_the_weak_question(rules):
     page, claim = _page_with()
     page.questions = [weak_question(claim.id, claim.text, 'tertiary')]
-    value = panel(page, ratings={claim.id: "tertiary · undated · uncorroborated"})
+    value = panel(page, ratings={claim.id: "tertiary · undated"})
     assert validate(value) == []
     shown = json.dumps(value, ensure_ascii=False)
-    assert "tertiary · undated · uncorroborated" in shown and "weak source" in shown
+    assert "tertiary · undated" in shown and "weak source" in shown
 
 
 # --- the whole run: a lone blog claim is flagged -----------------------------------

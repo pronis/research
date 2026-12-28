@@ -22,14 +22,10 @@ from research.rating import (
     RulesError,
     classify,
     domain_of,
-    label,
     load,
     load_rules,
     published,
-    rate_claims,
     rate_source,
-    related_finding,
-    same_finding,
     save,
     sync_weak_questions,
     weak_key,
@@ -39,7 +35,7 @@ from research.review import ReviewDir
 from research.synth import PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE
 from research.wiki import Wiki
 
-from .test_rating import FACT, QUESTION, SiteHandler, _rated, _step
+from .test_rating import QUESTION, SiteHandler, _step
 
 LIMITED = "Limited support in the sources checked"
 FIXTURE = Path(__file__).parent / "fixtures" / "source_labels.json"
@@ -48,40 +44,6 @@ FIXTURE = Path(__file__).parent / "fixtures" / "source_labels.json"
 @pytest.fixture
 def rules():
     return load_rules()
-
-
-# --- a claim that contradicts another is never its backer ----------------------------
-
-
-@pytest.mark.parametrize(
-    ("a", "b"),
-    [
-        ("API does support streaming responses", "API does NOT support streaming responses"),
-        ("Python 3.11 added exception groups", "Python 3.12 added exception groups"),
-        ("The service cannot read your files", "The service can read your files"),
-        ("L'API ne supporte pas le streaming", "L'API supporte le streaming"),
-        ("Ruff has no plugin system for rules", "Ruff has a plugin system for rules"),
-    ],
-)
-def test_a_pair_that_differs_in_a_number_or_a_negation_is_not_one_finding(a, b):
-    assert not same_finding(a, b, 0.6)
-    assert not same_finding(b, a, 0.6)
-
-
-def test_a_reworded_claim_is_related_and_only_a_restatement_is_one_finding():
-    assert same_finding(FACT, FACT.lower(), 0.6)
-    new, then = "Python 3.12 added a new type syntax", "Python 3.12 adds a new type syntax"
-    assert not same_finding(new, then, 0.5) and related_finding(new, then, 0.5)
-
-
-def test_a_contradicting_claim_does_not_corroborate_a_weak_blog_claim(rules):
-    blog, docs = "https://medium.com/@a/ruff", "https://docs.astral.sh/ruff/"
-    claims = [
-        ("a", "The API does support streaming responses.", blog),
-        ("b", "The API does not support streaming responses.", docs),
-    ]
-    out = rate_claims(claims, _rated([blog, docs], rules), rules)
-    assert out["a"].corroborators == () and out["a"].weak
 
 
 # --- the table is read specific first ------------------------------------------------
@@ -125,12 +87,6 @@ def test_domain_handles_trailing_dots_ip_hosts_and_shared_hosting():
     assert domain_of("https://www.python.org/") == "python.org"
 
 
-def test_two_personal_sites_on_one_host_corroborate_each_other(rules):
-    urls = ["https://alice.github.io/a", "https://bob.github.io/b"]
-    out = rate_claims([("a", FACT, urls[0]), ("b", FACT, urls[1])], _rated(urls, rules), rules)
-    assert len(out["a"].corroborators) == 1
-
-
 # --- dates ------------------------------------------------------------------------------
 
 
@@ -157,24 +113,6 @@ def test_a_text_date_counts_only_beside_a_publication_cue(text, year):
 def test_a_date_with_no_cue_is_ignored_even_at_the_top():
     body = "Since 1999 the project has shipped; release of March 4, 2023 pending. Body text."
     assert published("https://example.com/p", body) == (None, None)
-
-
-# --- the label ---------------------------------------------------------------------------
-
-
-def test_weak_backers_show_apart_from_the_corroboration_count(rules):
-    src = rate_source("https://arxiv.org/2025/01/x", "", "2026-12-26", rules)
-    assert label(src, 1, 2) == "primary · 2025 · corroborated by 1 (+2 weak)"
-    assert label(src, 0, 2) == "primary · 2025 · uncorroborated (+2 weak)"
-
-
-def test_only_non_weak_backers_count_as_corroboration(rules):
-    urls = ["https://arxiv.org/abs/1", "https://medium.com/@a/x", "https://dev.to/b/y"]
-    claims = [(f"c{i}", FACT, u) for i, u in enumerate(urls)]
-    out = rate_claims(claims, _rated(urls, rules), rules)
-    assert out["c0"].label.endswith("uncorroborated (+2 weak)")
-    assert out["c1"].label.endswith("corroborated by 1 (+1 weak)")
-    assert not out["c0"].weak, "a primary source is not weakened by blogs beside it"
 
 
 # --- one WEAK question per claim, kept in step with the claim ------------------------------
@@ -286,7 +224,6 @@ def test_the_page_and_its_ratings_are_one_commit(tmp_path):
         ('[[rule]]\nkind = "primary"\nhost = 3\n', "host"),
         ('[[rule]]\nkind = "primary"\nhost = "a.com"\nhots = "x"\n', "hots"),
         ("[settings]\nold_years = \"ten\"\n", "old_years"),
-        ("[settings]\nsimilar = 7\n", "similar"),
         ("[settings]\nweak_kinds = \"tertiary\"\n", "weak_kinds"),
         ("[settings]\nbogus = 1\n", "bogus"),
     ],
@@ -342,32 +279,7 @@ def test_held_out_links_labelled_by_hand_before_the_classifier_ran(rules):
     assert len(rated) >= 11 and precision >= 0.75, "when it commits to a kind it is mostly right"
 
 
-# --- second review: units, order, case, legacy lines, re-asks, lent answers -----------------
-
-
-@pytest.mark.parametrize(
-    ("a", "b"),
-    [
-        ("The upload limit is 10 MB per file", "The upload limit is 10 GB per file"),
-        ("Support lasts 5 years after release", "Support lasts 5 months after release"),
-        ("Latency drops by 40% with the cache", "Latency drops by 40 ms with the cache"),
-    ],
-)
-def test_the_same_number_with_another_unit_is_not_one_finding(a, b):
-    assert not same_finding(a, b, 0.5)
-
-
-@pytest.mark.parametrize(
-    ("a", "b"),
-    [
-        ("The upload limit is 1,000 MB per file", "The upload limit is 1000 MB per file"),
-        ("The upload limit is 10 MB per file", "The upload limit is 10.0 MB per file"),
-        ("Support lasts 5 years after release", "Support lasts 5 year after release"),
-        ("Support lasts 5 years after release", "Support lasts 5 yrs after release"),
-    ],
-)
-def test_one_number_written_two_ways_is_one_finding(a, b):
-    assert same_finding(a, b, 0.5)
+# --- second review: order, case, legacy lines, re-asks, lent answers -----------------
 
 
 @pytest.mark.parametrize(
@@ -439,7 +351,7 @@ def _two_site_run(base, wiki, pages):
 
     replies = {
         "side projects": _step(SHARED, "fastest Python linter", "what"),
-        "flake8 plugin": _step(SHARED, "written in Rust", "what", source=2),
+        "flake8 plugin": _step(SHARED, "written in Rust", "what", source=min(2, len(pages))),
     }
 
     def chat(messages):
@@ -448,7 +360,7 @@ def _two_site_run(base, wiki, pages):
         return next(reply for word, reply in replies.items() if word in messages[-1]["content"])
 
     def search_fn(query, **kwargs):
-        # Two hosts for one server: corroboration counts distinct sites.
+        # Two host names for one server, so the two pages are two sites.
         other = base.replace("127.0.0.1", "localhost")
         return [
             {"title": p, "href": f"{other if p.startswith('/docs') else base}{p}", "body": "x"}
@@ -472,20 +384,31 @@ def _save_run(wiki, result):
     return load(wiki.root, "ruff")["claims"]
 
 
-def test_a_re_ask_with_only_the_blog_keeps_the_stored_label_and_lists_nothing_weak(
+def test_a_re_ask_of_the_same_page_keeps_the_stored_label_and_lists_nothing_weak(
     make_server, tmp_path
 ):
     wiki = Wiki(tmp_path / "review" / "wiki")
     with make_server(SiteHandler) as base:
-        first = _two_site_run(base, wiki, ["/blog/ruff", "/docs/ruff"])
+        first = _two_site_run(base, wiki, ["/docs/ruff"])
         before = _save_run(wiki, first)
-        assert before and not any(c["weak"] for c in before.values()), "the docs page backs it"
-        second = _two_site_run(base, wiki, ["/blog/ruff"])
-    assert all(c.weak for c in second.claim_ratings.values()), "alone, the blog claim is weak"
+        assert before and not any(c["weak"] for c in before.values()), "its source is the docs page"
+        second = _two_site_run(base, wiki, ["/docs/ruff"])
+    assert not any(c.weak for c in second.claim_ratings.values())
     assert LIMITED not in second.page.digest, "a duplicate is not a new opinion"
     assert not [q for q in second.page.questions if q.startswith("WEAK")]
     after = _save_run(wiki, second)
     assert after == before, "a duplicate never overwrites a label the page already carries"
+
+
+def test_a_blog_claim_in_a_re_ask_is_its_own_weak_claim_beside_the_docs_one(make_server, tmp_path):
+    wiki = Wiki(tmp_path / "review" / "wiki")
+    with make_server(SiteHandler) as base:
+        first = _two_site_run(base, wiki, ["/docs/ruff"])
+        before = _save_run(wiki, first)
+        second = _two_site_run(base, wiki, ["/blog/ruff"])
+    assert all(c.weak for c in second.claim_ratings.values()), "nothing clears the blog claim"
+    after = _save_run(wiki, second)
+    assert set(before) < set(after) and not all(c["weak"] for c in after.values())
 
 
 def test_a_new_claim_in_a_re_ask_is_rated_and_listed_when_weak(make_server, tmp_path):

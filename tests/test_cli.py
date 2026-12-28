@@ -461,7 +461,7 @@ def test_a_corrupt_rating_file_makes_show_and_ask_warn_instead_of_crash(
 
         shown = cmd_show(wiki, first["slug"])
         assert shown["warning"].startswith("ratings not shown")
-        assert "uncorroborated" not in shown["markdown"]
+        assert shown["markdown"] == wiki.path(first["slug"]).read_text(), "no rating laid over it"
         assert shown["panel"] and shown["title"]
 
         again = _ask(wiki, base_url)

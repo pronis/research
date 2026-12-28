@@ -390,9 +390,6 @@ class PlaceReport:
     stopped: bool = False
     # The sub-question an extended run read this web pass under.
     angle: str | None = None
-    # kept claim id -> URLs of other sources that restated it and were dropped as duplicates:
-    # the raw count behind "corroborated by".
-    restated: dict[str, list[str]] = field(default_factory=dict)
 
 
 # --- the context proxy is the only way to a model -----------------------------
@@ -967,8 +964,6 @@ def _place_run(
                     known[_same_text(claim.text)] = claim
                     report.claims.append(claim)
                     added += 1
-                elif claim.source_url and claim.source_url != kept.source_url:
-                    report.restated.setdefault(kept.id, []).append(claim.source_url)
             report.quiet = 0 if added else report.quiet + 1
             report.unverified += step_unverified
             report.confidence.update(step_confidence)
@@ -1435,10 +1430,9 @@ def research(
     read = [source for report in reports for source in report.sources]
     source_ratings = [rate_source(s.url, s.text, s.fetched_at[:10], rules) for s in read]
     claim_ratings = rate_claims(
-        [(c.id, c.text, c.source_url or "") for r in reports for c in r.claims],
+        [(c.id, c.source_url or "") for r in reports for c in r.claims],
         {r.url: r for r in source_ratings},
         rules,
-        {k: v for r in reports for k, v in r.restated.items()},
     )
     weak = {cid for cid, rating in claim_ratings.items() if rating.weak}
     digest, claims = present(

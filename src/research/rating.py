@@ -1,10 +1,10 @@
 """Source quality: how much weight a page's claims deserve, decided by plain code.
 
-Every source gets a rating from three things code can see: the kind of publisher (from the
-link, through the editable table in ``source_rules.toml``), when it was published (from the
-link or the top of the text), and how many independent sites say the same thing. Nothing here
+Every source gets a rating from two things code can see: the kind of publisher (from the
+link, through the editable table in ``source_rules.toml``) and when it was published (from the
+link or the top of the text). Nothing here
 calls a model, so a rating is the same on every run and the raw inputs are kept beside it for
-anyone who disagrees. A claim whose every supporter is a weak kind (blog, forum, social post)
+anyone who disagrees. A claim whose source is a weak kind (blog, forum, social post)
 is *weak*: the page flags it and the presenter is told not to state it as fact.
 """
 
@@ -13,20 +13,16 @@ from __future__ import annotations
 import fcntl
 import functools
 import hashlib
-import html
-import html.entities
 import ipaddress
 import json
 import os
 import re
 import sys
 import tomllib
-import unicodedata
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
-from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -43,23 +39,6 @@ LOCAL = "local"  # a file of the owner's (code, docs, vault): no publisher to ju
 
 WEAK_PREFIX = "WEAK"
 _GENERIC_SECOND_LEVELS = frozenset({"co", "com", "org", "net", "gov", "edu", "ac"})
-# Content words (4+ characters) say what a claim is about; the numbers and the negators
-# below say what it asserts, so two claims differing in either are never the same finding.
-_WORD = re.compile(r"[^\W_]{4,}")
-# A quantity: an optional currency symbol and minus, the number, then up to two words, a
-# magnitude ("million") and a unit ("MB/s", "year", "°c"), joined by a space or a hyphen.
-_QUANTITY = re.compile(
-    r"(?P<sym>[$€£])?\s?(?P<neg>(?<!\w)-)?(?P<num>\d+(?:[.,]\d+)*)"
-    r"(?:\s?(?P<tsym>[$€£])(?!\d))?"
-    r"(?:(?P<gap1>[\s-])?(?P<w1>%|°?[a-z]+(?:/[a-z]+)?)(?:[\s-](?P<w2>°?[a-z]+(?:/[a-z]+)?))?)?"
-)
-_THOUSANDS = re.compile(r"\d{1,3}(?:,\d{3})+")
-# One dot then exactly three digits, no leading zero: a thousands group or a decimal, by locale.
-_LONE_GROUP = re.compile(r"[1-9]\d{0,2}\.\d{3}")
-_NEGATOR = re.compile(
-    r"\b(?:not|no|never|without|cannot|nor|none|neither|ne|pas|aucune?|jamais|sans)\b"
-    r"|\b\w+n['’]t\b"
-)
 # /2025/03/ (year, month) or -2025-03-16 (a full date in a slug)
 _URL_DATE = re.compile(
     r"/((?:19|20)\d\d)/(0[1-9]|1[0-2])(?:/|$)|[/_-]((?:19|20)\d\d)-(?:0[1-9]|1[0-2])-\d\d"
@@ -96,18 +75,16 @@ class RatingsError(ValueError):
 @dataclass(frozen=True)
 class Rules:
     rules: tuple[dict[str, str], ...]
-    similar: float
     old_years: int
     weak_kinds: frozenset[str]
 
 
 def rules_version(rules: Rules) -> str:
-    """A short hash of everything that decides a rating: the effective rules, the settings,
-    the unit table and the classifier's own version. A stored label made under another
+    """A short hash of everything that decides a rating: the effective rules, the settings
+    and the classifier's own version. A stored label made under another
     version is replaced, never kept as "stronger"."""
     basis = json.dumps(
-        [CLASSIFIER_VERSION, rules.rules, rules.similar, rules.old_years,
-         sorted(rules.weak_kinds), _unit_table()],
+        [CLASSIFIER_VERSION, rules.rules, rules.old_years, sorted(rules.weak_kinds)],
         sort_keys=True,
     )
     return hashlib.sha1(basis.encode()).hexdigest()[:12]
@@ -139,10 +116,7 @@ def _settings(raw: Any, where: Path) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise RulesError(f"{where}: 'settings' must be a table")
     for key, value in raw.items():
-        if key == "similar":
-            ok = isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 1
-            want = "a number from 0 to 1"
-        elif key == "old_years":
+        if key == "old_years":
             ok = isinstance(value, int) and not isinstance(value, bool) and value >= 0
             want = "a whole number, 0 or more"
         elif key == "weak_kinds":
@@ -171,7 +145,6 @@ def load_rules(path: str | Path | None = None) -> Rules:
         settings |= _settings(mine.get("settings", {}), own)
     return Rules(
         tuple(rows),
-        float(settings["similar"]),
         int(settings["old_years"]),
         frozenset(settings["weak_kinds"]),
     )
@@ -289,298 +262,47 @@ def rate_source(url: str, text: str, retrieved: str, rules: Rules) -> SourceRati
     )
 
 
-# A wire dateline ("BRUSSELS (Reuters) -", "PARIS, Dec 3 (AFP) \u2014") says where, never what: only
-# a known agency in the parentheses counts, so "NASA (Artemis) -" is content. Every piece is
-# bounded and the pieces do not overlap, so a long run of spaces cannot make it backtrack.
-WIRE_AGENCIES = (
-    "Reuters", "AP", "AFP", "Bloomberg", "Belga", "dpa", "ANSA", "EFE", "Xinhua", "Kyodo", "PA",
-    "UPI", "TASS",
-)
-_DATELINE = re.compile(
-    r"\A\s*[A-Z\u00C0-\u00DE][A-Z\u00C0-\u00DE .'-]{0,40}"
-    r"(?:,\s?[A-Za-z]{3,9}\.?\s\d{1,2})?"
-    rf"\s?\((?i:{'|'.join(WIRE_AGENCIES)})\)\s?[-\u2013\u2014]\s?"
-)
-# Only an entity that ends in its semicolon: "&section=2" and "&copy2024" are text.
-_ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z]+);")
-
-
-def _entity(m: re.Match) -> str:
-    # html.unescape decodes an unknown name by its prefix ("&notit;"): only known names decode.
-    if m[0].startswith("&#") or m[0][1:] in html.entities.html5:
-        return html.unescape(m[0])
-    return m[0]
-
-
-def _fold(text: str) -> str:
-    """One spelling of a text, for comparison only: composed accents (an NFD \u00e9 equals an NFC
-    \u00e9), case folded, quotes unified, HTML entities ending in a semicolon decoded and a leading
-    wire-agency dateline dropped. Nothing else is folded: an accent, a dotted abbreviation or a
-    word can change what a claim says."""
-    text = _ENTITY.sub(_entity, text)
-    text = _DATELINE.sub("", unicodedata.normalize("NFC", text), count=1)
-    return text.casefold().replace("\u2019", "'")
-
-
-def words(text: str) -> frozenset[str]:
-    return frozenset(_WORD.findall(_fold(text)))
-
-
-CLASSIFIER_VERSION = 3  # bump when the classifier's code changes what a rule table decides
-
-
-@functools.cache
-def _unit_table() -> dict[str, Any]:
-    return tomllib.loads(DEFAULT_RULES.read_text())["units"]
-
-
-def _unit_groups() -> list[list[str]]:
-    return _unit_table()["groups"]
-
-
-@functools.cache
-def _unit_names() -> dict[str, str]:
-    """Every spelling of a unit to its first spelling in the ``[units]`` table."""
-    return {spelling: group[0] for group in _unit_groups() for spelling in group}
-
-
-def _decimal(text: str) -> Decimal | None:
-    """The value of a written number, or ``None`` when it is not one (a version, an address).
-
-    1,000 and 1000.0 are one number; "3,5" is a decimal comma; "1.000,5" is European. Two or
-    more dots, or commas that are not thousands, are not a quantity: the caller keeps the
-    raw text and compares it exactly.
-    """
-    if _LONE_GROUP.fullmatch(text):
-        return None  # "1.000" is one or a thousand by locale: kept as written, never equated
-    if _THOUSANDS.fullmatch(text):
-        plain = text.replace(",", "")
-    elif "." in text and "," in text:
-        dot, comma = text.rfind("."), text.rfind(",")
-        if text.count(".") > 1 and text.count(",") == 1 and comma > dot:
-            plain = text.replace(".", "").replace(",", ".")
-        elif text.count(",") > 1 and text.count(".") == 1 and dot > comma:
-            plain = text.replace(",", "")
-        else:
-            return None
-    elif text.count(",") == 1:
-        plain = text.replace(",", ".")
-    elif text.count(".") > 1 or "," in text:
-        return None
-    else:
-        plain = text
-    try:
-        return Decimal(plain)
-    except InvalidOperation:
-        return None
-
-
-def _quantity(m: re.Match[str]) -> tuple[str, str]:
-    """(value, unit) of one match; a raw string stands for a number that is not a quantity."""
-    table, names = _unit_table(), _unit_names()
-    magnitudes: dict[str, int] = table["magnitudes"]
-    value = _decimal(m["num"])
-    unit_words = [w for w in (m["w1"], m["w2"]) if w]
-    scale = 1
-    # A one-letter magnitude (10m, 3k) only when written right against the number: "10 m" is metres.
-    if unit_words and (word := unit_words[0]) in magnitudes and (len(word) > 1 or not m["gap1"]):
-        scale = magnitudes[word]
-        unit_words = unit_words[1:]
-    word = unit_words[0] if unit_words else ""
-    if "/" in word:  # a rate is its own unit: MB/s is neither MB nor s
-        unit = "/".join(names.get(part, part) for part in word.split("/"))
-    else:
-        unit = names.get(word, "")
-    symbol = m["sym"] or m["tsym"]
-    if symbol and not unit:
-        unit = table["symbols"][symbol]
-    if value is None:
-        return ("-" if m["neg"] else "") + m["num"], unit
-    # The default context keeps 28 digits and would round a longer number: widen it to the
-    # digits written plus the magnitude's.
-    with localcontext() as ctx:
-        ctx.prec = len(m["num"]) + 20
-        value = -value * scale if m["neg"] else value * scale
-        return format(value.normalize(), "f"), unit
-
-
-def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
-    """What a claim asserts beyond its topic: its quantities, and whether it is negated.
-
-    A quantity is a number and, when the word after it is a known unit, that unit.
-    """
-    low = _fold(text)
-    quantities = frozenset(_quantity(m) for m in _QUANTITY.finditer(low))
-    return quantities, bool(_NEGATOR.search(low))
-
-
-def _overlap(wa: frozenset[str], wb: frozenset[str], threshold: float) -> bool:
-    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= threshold
-
-
-def related_finding(a: str, b: str, threshold: float) -> bool:
-    """Whether two claims share enough words to be about one thing: no judgement of what they say.
-
-    A pair that passes may say the opposite ("approved" against "rejected") or swap who did
-    what to whom, so it is shown as a related report and never counted as backing.
-    """
-    return _overlap(words(a), words(b), threshold)
-
-
-_TOKEN = re.compile(r"#[^#]*#|[^\W_]+(?:'[^\W_]+)*")
-
-
-def _tokens(text: str) -> list[str]:
-    """Every word of a claim in order, short ones and negations included, each quantity as one
-    token holding its value and unit so "1,000 MB" and "1000 MB" read alike and "5" against
-    "6" never do."""
-    table, names = _unit_table(), _unit_names()
-
-    def quantity(m: re.Match[str]) -> str:
-        value, unit = _quantity(m)
-        spare = [
-            w for w in (m["w1"], m["w2"]) if w and w not in table["magnitudes"] and w not in names
-        ]
-        return f" #{value}|{unit}# " + " ".join(spare) + " "
-
-    return _TOKEN.findall(_QUANTITY.sub(quantity, _fold(text)))
-
-
-def same_finding(a: str, b: str, threshold: float) -> bool:
-    """Whether code is confident two claims are one restatement, so one may back the other.
-
-    Only the same words in the same order and the same quantities: every word counts, the
-    short ones and the negations too ("not", "failed", "pas"), so any other pair that shares
-    words (a flipped verb, a swapped role, another place or day) is not confident and is
-    shown as a related report by ``related_finding``. A closed list of opposites cannot
-    decide contradiction; the price is that a real paraphrase also shows only as related.
-    """
-    ta, tb = _tokens(a), _tokens(b)
-    return bool(ta) and ta == tb and _asserts(a) == _asserts(b)
+CLASSIFIER_VERSION = 4  # bump when the classifier's code changes what a rule table decides
 
 
 @dataclass(frozen=True)
 class ClaimRating:
-    """A claim's backing: the other sites that say it, and whether it is only weak ones."""
+    """A claim's rating: whether the source that backs it is of a weak kind, and the line shown."""
 
     claim_id: str
-    corroborators: tuple[str, ...]  # URLs of other-domain sources, one per domain
     weak: bool
     label: str
-    weak_backers: int = 0  # how many of ``corroborators`` are of a weak kind
     rules_version: str = ""
-    # URLs of other sites whose claim shares the words but that code is not confident says the
-    # same thing; shown, never counted, never able to clear a warning.
-    related: tuple[str, ...] = ()
-    unrated_backers: int = 0  # how many of ``corroborators`` no rule rated (not weak, not known)
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def label(
-    rating: SourceRating | None,
-    corroborated_by: int,
-    weak_backers: int = 0,
-    unrated_backers: int = 0,
-    related: int = 0,
-) -> str:
-    """The reader's line, e.g. "primary · 2025 · corroborated by 3 (+2 weak, 1 unrated report)".
-
-    ``corroborated_by`` counts the rated backers that are not of a weak kind; weak ones, ones no
-    rule rated and related reports show apart and never count towards it.
-    """
+def label(rating: SourceRating | None) -> str:
+    """The reader's line, e.g. "primary · 2025" or "tertiary · undated (old)"."""
     if rating is None:
         return "unrated"
     when = "undated" if rating.published is None else rating.published
     when += " (old)" if rating.old else ""
-    backing = f"corroborated by {corroborated_by}" if corroborated_by else "uncorroborated"
-    notes = []
-    if weak_backers:
-        notes.append(f"+{weak_backers} weak")
-    if unrated_backers:
-        notes.append(f"{unrated_backers} unrated report{'s' if unrated_backers > 1 else ''}")
-    if related:
-        notes.append(f"{related} related report{'s' if related > 1 else ''}")
-    if unrated_backers or related:
-        notes.append("not counted")
-    if notes:
-        backing += f" ({', '.join(notes)})"
-    return " · ".join((rating.kind, when, backing))
-
-
-def _evidence_order(
-    ratings: Mapping[str, SourceRating], rules: Rules, entry: tuple[bool, str]
-) -> tuple[bool, bool, int, str]:
-    """Which of one site's pieces of evidence stands for it: confident before related, a
-    backer that is not weak before a weak one, the stronger kind, then the link itself, so the
-    answer never depends on the order the evidence arrived in."""
-    confident, url = entry
-    rating = ratings.get(url)
-    kind = rating.kind if rating else UNRATED
-    rank = KINDS.index(kind) if kind in KINDS else len(KINDS)
-    return (not confident, kind in rules.weak_kinds, rank, url)
+    return " · ".join((rating.kind, when))
 
 
 def rate_claims(
-    claims: Iterable[tuple[str, str, str]],
+    claims: Iterable[tuple[str, str]],
     ratings: Mapping[str, SourceRating],
     rules: Rules,
-    restated: Mapping[str, Iterable[str]] | None = None,
 ) -> dict[str, ClaimRating]:
-    """Rate ``(claim id, text, source url)`` triples.
+    """Rate ``(claim id, source url)`` pairs.
 
-    ``restated`` maps a claim id to URLs that said the same thing but were dropped as
-    duplicates of it by the run. A backer is another claim that ``same_finding`` is confident
-    about, or a restating URL; corroboration counts distinct domains other than the claim's
-    own. A claim that only shares words (``related_finding``) is listed as related and never
-    counts. A site with several pieces of evidence counts once, by ``_evidence_order``.
+    A claim is weak when the kind of its source is one of ``rules.weak_kinds``; a source no rule
+    rated is not weak, and nothing else, such as another site saying the same thing, changes it.
     """
-    triples = list(claims)
     version = rules_version(rules)
     out: dict[str, ClaimRating] = {}
-    for claim_id, text, url in triples:
-        own = domain_of(url)
-        evidence: dict[str, list[tuple[bool, str]]] = {}
-        for other_id, other_text, other_url in triples:
-            if other_id == claim_id:
-                continue
-            if same_finding(text, other_text, rules.similar):
-                evidence.setdefault(domain_of(other_url), []).append((True, other_url))
-            elif related_finding(text, other_text, rules.similar):
-                evidence.setdefault(domain_of(other_url), []).append((False, other_url))
-        for extra in (restated or {}).get(claim_id, ()):
-            evidence.setdefault(domain_of(extra), []).append((True, extra))
-        evidence.pop(own, None)
-        chosen = {
-            site: min(entries, key=lambda e: _evidence_order(ratings, rules, e))
-            for site, entries in evidence.items()
-        }
-        support = {site: u for site, (confident, u) in sorted(chosen.items()) if confident}
-        related = tuple(u for site, (confident, u) in sorted(chosen.items()) if not confident)
+    for claim_id, url in claims:
         rating = ratings.get(url)
-        backers = [ratings.get(u) for u in support.values()]
-        rated = [r for r in backers if r is not None and r.kind != UNRATED]
-        weak_backers = sum(1 for r in rated if r.kind in rules.weak_kinds)
-        unrated_backers = len(backers) - len(rated)
-        # An unrated backer is not evidence of strength: only a rated one can clear a warning.
-        kinds = {rating.kind if rating else UNRATED} | {r.kind for r in rated}
-        out[claim_id] = ClaimRating(
-            claim_id,
-            tuple(support.values()),
-            kinds <= rules.weak_kinds,
-            label(
-                rating,
-                len(rated) - weak_backers,
-                weak_backers,
-                unrated_backers,
-                len(related),
-            ),
-            weak_backers,
-            version,
-            related,
-            unrated_backers,
-        )
+        weak = rating is not None and rating.kind in rules.weak_kinds
+        out[claim_id] = ClaimRating(claim_id, weak, label(rating), version)
     return out
 
 
@@ -664,8 +386,8 @@ def _locked(path: Path) -> Iterator[None]:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
-def _strength(claim: Mapping[str, Any]) -> tuple[bool, int]:
-    return not claim["weak"], len(claim["corroborators"])
+def _strength(claim: Mapping[str, Any]) -> bool:
+    return not claim["weak"]
 
 
 def replaces(was: Mapping[str, Any] | None, new: ClaimRating, settled: Collection[str]) -> bool:
@@ -705,8 +427,8 @@ def save(
     it was rated under other rules (``rules_version``: a fixed rule must be able to clear a
     wrong label), the page took the claim on this run (``settled``: the page lists it by this
     run's rating, so the store must say the same), or the new rating is at least as strong
-    (not weak, then more other sites backing it). A duplicate of a claim the page already
-    carries, rated from fewer sources, never weakens the label it has.
+    (not weak). A duplicate of a claim the page already
+    carries never weakens the label it has.
 
     A source's entry is replaced when it is new, was rated under other rules, or when any
     claim was replaced, so a claim's label and the source it quotes never disagree.
@@ -732,7 +454,7 @@ def save(
 
 
 # Each stored entry's keys and the type a reader needs of each.
-_CLAIM_KEYS = {"weak": bool, "corroborators": list, "label": str}
+_CLAIM_KEYS = {"weak": bool, "label": str}
 _SOURCE_KEYS = {"url": str, "kind": str}
 
 

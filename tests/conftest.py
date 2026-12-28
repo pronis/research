@@ -55,7 +55,7 @@ def fetch_may_reach_the_fake_server(monkeypatch):
 def strip_ratings(markdown: str) -> str:
     """Returned page text minus each claim's rating: the page file as written."""
     stripped = re.sub(
-        r" · (?:primary|secondary|tertiary|unrated|local) · [^·\n]+ · [^·\n]+(?= · \^c-)",
+        r" · (?:(?:primary|secondary|tertiary|unrated|local) · [^·\n]+|unrated)(?= · \^c-)",
         "",
         markdown,
     )
