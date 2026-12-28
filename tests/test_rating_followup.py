@@ -366,3 +366,37 @@ def test_the_follow_ups_are_written_in_the_plan():
     assert "## Follow-ups from review" in plan
     for need in ("provenance", "retraction", "held-out", "pronis#143"):
         assert need in plan.split("## Follow-ups from review")[1], need
+
+
+# --- 6. trivial spelling differences stay the same finding, contradictions never ---------
+
+TRIVIAL = [
+    ("BRUSSELS (Reuters) - The council approved the plan", "The council approved the plan"),
+    ("PARIS, Dec 3 (AFP) \u2014 The council approved the plan", "The council approved the plan"),
+    ("Tom &amp; Jerry won the 2024 prize", "Tom & Jerry won the 2024 prize"),
+    ("The U.S. approved the plan", "The US approved the plan"),
+    ("The caf\u00e9 opened in 2024", "The cafe opened in 2024"),
+]
+
+
+@pytest.mark.parametrize(("a", "b"), TRIVIAL)
+def test_a_trivial_spelling_difference_is_the_same_finding(a, b):
+    assert same_finding(a, b, 0.5) and same_finding(b, a, 0.5)
+
+
+STILL_CONTRADICTIONS = [
+    ("Le conseil a approuv\u00e9 le plan", "Le conseil a rejet\u00e9 le plan"),
+    ("The U.S. approved the plan", "The U.S. rejected the plan"),
+    ("BRUSSELS (Reuters) - The council approved the plan",
+     "BRUSSELS (Reuters) - The council rejected the plan"),
+    ("BRUSSELS (Reuters) - The council approved the plan", "The council did not approve the plan"),
+    ("PARIS, Dec 3 (AFP) \u2014 The council approved 5 plans",
+     "PARIS, Dec 3 (AFP) \u2014 The council approved 6 plans"),
+    ("BRUSSELS (Reuters) -", "BRUSSELS (Reuters) - The council approved the plan"),
+    ("Tom &amp; Jerry won", "Tom & Jerry lost"),
+]
+
+
+@pytest.mark.parametrize(("a", "b"), STILL_CONTRADICTIONS)
+def test_a_normalisation_never_turns_a_contradiction_into_the_same_finding(a, b):
+    assert not same_finding(a, b, 0.3) and not same_finding(b, a, 0.3)

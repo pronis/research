@@ -13,6 +13,7 @@ from __future__ import annotations
 import fcntl
 import functools
 import hashlib
+import html
 import ipaddress
 import json
 import os
@@ -287,16 +288,29 @@ def rate_source(url: str, text: str, retrieved: str, rules: Rules) -> SourceRati
     )
 
 
+# A wire dateline ("BRUSSELS (Reuters) -", "PARIS, Dec 3 (AFP) —") says where, never what.
+_DATELINE = re.compile(
+    r"\A\s*[A-Z\u00C0-\u00DE][A-Z\u00C0-\u00DE .'-]*(?:,\s*[A-Za-z]{3,9}\.?\s\d{1,2})?"
+    r"\s*\([^()]{2,30}\)\s*[-\u2013\u2014]\s*"
+)
+_DOTTED = re.compile(r"(?<![^\W_])(?:[^\W\d_]\.){2,}")
+
+
 def _fold(text: str) -> str:
-    """One spelling of a text: composed accents (an NFD é equals an NFC é), case folded."""
-    return unicodedata.normalize("NFC", text).casefold().replace("\u2019", "'")
+    """One spelling of a text, for comparison only: composed accents (an NFD é equals an NFC é),
+    then none (café is cafe), HTML entities decoded, a leading wire dateline dropped, dotted
+    abbreviations joined (U.S. is US), case folded. None of these changes a word's meaning."""
+    text = _DATELINE.sub("", unicodedata.normalize("NFC", html.unescape(text)), count=1)
+    text = unicodedata.normalize("NFD", text.casefold().replace("\u2019", "'"))
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return _DOTTED.sub(lambda m: m[0].replace(".", ""), text)
 
 
 def words(text: str) -> frozenset[str]:
     return frozenset(_WORD.findall(_fold(text)))
 
 
-CLASSIFIER_VERSION = 2  # bump when the classifier's code changes what a rule table decides
+CLASSIFIER_VERSION = 3  # bump when the classifier's code changes what a rule table decides
 
 
 @functools.cache
@@ -379,7 +393,7 @@ def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
 
     A quantity is a number and, when the word after it is a known unit, that unit.
     """
-    low = text.lower().replace("’", "'")
+    low = _fold(text)
     quantities = frozenset(_quantity(m) for m in _QUANTITY.finditer(low))
     return quantities, bool(_NEGATOR.search(low))
 
@@ -426,7 +440,7 @@ def same_finding(a: str, b: str, threshold: float) -> bool:
     decide contradiction; the price is that a real paraphrase also shows only as related.
     """
     ta, tb = _tokens(a), _tokens(b)
-    return bool(ta) and ta == tb and _asserts(a) == _asserts(b) and related_finding(a, b, threshold)
+    return bool(ta) and ta == tb and _asserts(a) == _asserts(b)
 
 
 @dataclass(frozen=True)
