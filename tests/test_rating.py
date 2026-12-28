@@ -36,7 +36,7 @@ from research.rating import (
     weak_key,
     weak_question,
 )
-from research.synth import PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE, WEAK_MARK, research
+from research.synth import PRESENT_PROMPT, PRESENT_PROMPT_ONE_PLACE, research, weak_mark
 from research.wiki import Claim, Page, Wiki
 
 from .conftest import strip_ratings
@@ -279,7 +279,7 @@ def test_a_corrupt_rating_file_fails_loudly_not_as_unrated(tmp_path):
 
 def test_the_panel_shows_the_label_and_the_weak_question(rules):
     page, claim = _page_with()
-    page.questions = [weak_question(claim.id, claim.text)]
+    page.questions = [weak_question(claim.id, claim.text, 'tertiary')]
     value = panel(page, ratings={claim.id: "tertiary · undated · uncorroborated"})
     assert validate(value) == []
     shown = json.dumps(value, ensure_ascii=False)
@@ -368,12 +368,13 @@ def test_a_lone_blog_claim_is_flagged_sorted_last_and_not_stated_as_fact(make_se
     assert [c.text for c in weak] == [blog_claim]
     assert result.page.claims[-1].text == blog_claim, "weak claims sort after the rest"
     (messages,) = presenter_saw
-    marked = [ln for ln in messages[-1]["content"].splitlines() if WEAK_MARK in ln]
+    marked = [ln for ln in messages[-1]["content"].splitlines() if weak_mark('tertiary') in ln]
     assert len(marked) == 1 and blog_claim in marked[0]
     assert "never state it as fact" in messages[0]["content"]
     weak_id = weak[0].id
     assert [q for q in result.page.questions if q.startswith(weak_key(weak_id))]
-    assert "Weakly supported" in result.page.digest and blog_claim in result.page.digest
+    assert "Limited support in the sources checked" in result.page.digest
+    assert blog_claim in result.page.digest
     assert result.page.digest.startswith("Ruff is a Rust linter.")
     assert not any(docs_claim in q for q in result.page.questions)
     assert "WEAK" not in wiki.path("ruff").read_text().split("## Claims")[0]

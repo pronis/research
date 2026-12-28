@@ -124,8 +124,8 @@ DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "pron
 LENT_TIMEOUT_S = {"normal": 600.0, "extended": 1800.0}
 LENT_SOURCES = DEFAULT_SOURCES
 LENT_MAX_CLAIMS = 20
-#: Ends a finding in a lent answer that only blogs, forums or posts back.
-LENT_WEAK = " (weak source: a blog, forum or post; an opinion)"
+#: Ends a finding in a lent answer that only weak-rated sources back (the weak setting names them).
+LENT_WEAK = " (Limited support in the sources checked: an opinion)"
 #: Cleared for a lent run: no step escalates to a cloud model whatever the owner's lane uses.
 #: `PRONIS_RESEARCH_MODEL` too: the new name is read first, so it would outvote the lent model.
 LENT_DROPPED_ENV = (
@@ -234,7 +234,7 @@ def lent_answer(result: dict[str, Any]) -> str:
 
     The same text as context's `guest_research.answer`, which carries the same ``weak`` suffix
     (its test pins the same literal as ``test_the_lent_answer_marks_a_weak_finding`` here):
-    a finding only blogs, forums or posts back ends with ``LENT_WEAK``, because the digest
+    a finding only weak-rated sources back ends with ``LENT_WEAK``, because the digest
     calls those opinions and the list must not number them as plain findings. A research
     without the `weak` key gives the unmarked text.
     """

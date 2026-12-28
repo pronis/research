@@ -75,10 +75,14 @@ from .pronis_env import env
 from .rating import (
     ClaimRating,
     SourceRating,
+    host_of,
+    load_or_warn,
     load_rules,
+    page_weak,
     rate_claims,
     rate_source,
     sync_weak_questions,
+    weak_rule,
 )
 from .search import DEFAULT_MAX_RESULTS, SearchError, SearchResult, web_search
 from .wiki import Claim, Outcome, Page, Wiki, grade, today
@@ -223,15 +227,31 @@ PRESENT_ANGLES = (
 
 #: A claim line the presenter must not state as fact, and the sentence that says so. The
 #: page flags such a claim and sorts it last whatever the model answers (``research``).
-WEAK_MARK = " [weak: only blogs, forums or social posts back this]"
+#: ``rule`` is the configured weak rule (``rating.weak_rule``), never a fixed list of kinds.
+def weak_mark(rule: str) -> str:
+    return f" [weak: only sources rated {rule or 'weak'} back this]"
+
+
 #: Code appends the weak claims to the digest under this heading, whatever the model wrote.
-WEAK_HEADING = (
-    "\n\nWeakly supported (only blogs, forums or social posts back these; "
-    "treat them as opinions, not facts):\n"
-)
+def weak_heading(rule: str) -> str:
+    return (
+        f"\n\nLimited support in the sources checked (only sources rated {rule or 'weak'} back "
+        "these; treat them as opinions, not facts):\n"
+    )
+
+
+#: When every claim of the answer is weak, code replaces the summary with this lead and the
+#: findings, each said by its source, whatever the model wrote.
+def all_weak_lead(rule: str) -> str:
+    return (
+        f"Limited support in the sources checked: every source behind this answer is rated "
+        f"{rule or 'weak'}. What follows is what each source reports, not an established fact.\n\n"
+    )
+
+
 PRESENT_WEAK = (
     " A claim marked [weak] is an opinion, not an established fact: leave it out of the digest"
-    ' or say who holds it ("one blog claims ..."); never state it as fact.'
+    ' or say who holds it ("one source reports that ..."); never state it as fact.'
 )
 
 NORMAL, EXTENDED = "normal", "extended"
@@ -969,11 +989,11 @@ def _place_run(
 
 
 def present_prompt(
-    question: str, reports: Sequence[PlaceReport], weak: Collection[str] = ()
+    question: str, reports: Sequence[PlaceReport], weak: Collection[str] = (), rule: str = ""
 ) -> tuple[list[dict[str, str]], dict[str, Claim]]:
     """The presenter's prompt, and the claim each id in it stands for.
 
-    ``weak`` holds the ``Claim.id`` of claims only blogs, forums or social posts back.
+    ``weak`` holds the ``Claim.id`` of claims only weak-rated sources back; ``rule`` says which.
     """
     ids: dict[str, Claim] = {}
     blocks = []
@@ -986,7 +1006,7 @@ def present_prompt(
         for claim in report.claims:
             claim_id = f"c{len(ids) + 1}"
             ids[claim_id] = claim
-            line = f"\n[{claim_id}] {claim.text}" + (WEAK_MARK if claim.id in weak else "")
+            line = f"\n[{claim_id}] {claim.text}" + (weak_mark(rule) if claim.id in weak else "")
             if len(text) + len(line) > REPORT_CHARS:
                 hidden += 1  # still kept on the page, after the ordered ones
                 continue
@@ -1028,14 +1048,18 @@ def _cited_prose(reply: str, ids: dict[str, Claim]) -> dict[str, Any] | None:
 
 
 def present(
-    question: str, reports: Sequence[PlaceReport], chat: ChatFn, weak: Collection[str] = ()
+    question: str,
+    reports: Sequence[PlaceReport],
+    chat: ChatFn,
+    weak: Collection[str] = (),
+    rule: str = "",
 ) -> tuple[str, list[Claim]]:
     """The page's digest and its claims in presented order. Never skipped.
 
     Raises ``SynthError`` when the reply carries no digest: the caller saves
     nothing then, so no page is written that this layer did not present.
     """
-    messages, ids = present_prompt(question, reports, weak)
+    messages, ids = present_prompt(question, reports, weak, rule)
     # Asked twice at most: one empty or garbled reply (seen 2026-11-11 on a lent run,
     # cause not recorded) would otherwise throw away every page the run read.
     for _ in range(2):
@@ -1069,17 +1093,31 @@ def present(
 
 
 def weak_list(
-    digest: str, claims: Sequence[Claim], weak: Collection[str], settled: Collection[str]
+    digest: str,
+    claims: Sequence[Claim],
+    weak: Collection[str],
+    settled: Collection[str],
+    rule: str = "",
 ) -> str:
-    """The digest ending with the weak claims the page took on this run, as opinions.
+    """The digest as the page keeps it when some or all of its evidence is weak.
 
-    ``settled`` is the claims the page took (added, superseding or disputed): a duplicate or a
-    rejected claim is not new to the page and is not listed.
+    When every claim is weak the model's summary is replaced, by code, with a lead saying so
+    and each finding attributed to its source ("example.org reports that ..."): a presenter
+    that ignored its instruction cannot leave a bare assertion on the page. Otherwise the
+    digest stays and ends with the weak claims the page took on this run, as opinions;
+    ``settled`` is the claims the page took, so a duplicate or a rejected claim is not listed.
     """
+    if claims and all(c.id in weak for c in claims):
+        said = (
+            f"- {host_of(c.source_url) or 'A source'} reports that {c.text}"
+            + (f" ({c.source_url})" if c.source_url else "")
+            for c in claims
+        )
+        return all_weak_lead(rule) + "\n".join(said)
     flagged = [c for c in claims if c.id in weak and c.id in settled]
     if not flagged:
         return digest
-    return digest + WEAK_HEADING + "\n".join(f"- {c.text} ({c.source_url})" for c in flagged)
+    return digest + weak_heading(rule) + "\n".join(f"- {c.text} ({c.source_url})" for c in flagged)
 
 
 # --- which places a run reads, and when it stops reading one ------------------
@@ -1388,6 +1426,7 @@ def research(
         [r for r in reports if r.claims],
         _step_chat(chat, purpose, "research present"),
         weak,
+        weak_rule(rules),
     )
     proposed = clean_links(
         [link for report in reports for link in report.links],
@@ -1426,9 +1465,14 @@ def research(
         for claim in claims:
             if page.add(claim, on=on) in TAKEN:
                 settled.add(claim.id)
-    page.digest = weak_list(page.digest, claims, weak, settled)
+    # The rating the page and the file must agree on is the one `rating.save` will leave
+    # stored, which for a duplicate may be the older one (or a new one after a rule change).
+    stored = load_or_warn(wiki.root, slug)[0]["claims"] if wiki is not None else {}
+    in_force = page_weak(stored, claim_ratings.values(), settled)
+    held = {c.id for c in claims if page.claim(c.id) is not None}
+    page.digest = weak_list(page.digest, claims, in_force, settled, weak_rule(rules))
     page.questions = sync_weak_questions(
-        page.questions, [(c.id, c.text) for c in claims], weak, settled
+        page.questions, [(c.id, c.text) for c in claims], in_force, held, weak_rule(rules)
     )
     if wiki is not None:
         wiki.save(page)

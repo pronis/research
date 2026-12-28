@@ -42,7 +42,7 @@ WEAK_PREFIX = "WEAK"
 _GENERIC_SECOND_LEVELS = frozenset({"co", "com", "org", "net", "gov", "edu", "ac"})
 # Content words (4+ characters) say what a claim is about; the numbers and the negators
 # below say what it asserts, so two claims differing in either are never the same finding.
-_WORD = re.compile(r"[a-z0-9]{4,}")
+_WORD = re.compile(r"[^\W_]{4,}")
 # A quantity: an optional currency symbol and minus, the number, then up to two words, a
 # magnitude ("million") and a unit ("MB/s", "year", "°c"), joined by a space or a hyphen.
 _QUANTITY = re.compile(
@@ -290,7 +290,11 @@ def words(text: str) -> frozenset[str]:
     return frozenset(_WORD.findall(text.lower()))
 
 
-CLASSIFIER_VERSION = 1  # bump when the classifier's code changes what a rule table decides
+def _word_order(text: str) -> list[str]:
+    return list(dict.fromkeys(_WORD.findall(text.lower())))
+
+
+CLASSIFIER_VERSION = 2  # bump when the classifier's code changes what a rule table decides
 
 
 @functools.cache
@@ -306,6 +310,13 @@ def _unit_groups() -> list[list[str]]:
 def _unit_names() -> dict[str, str]:
     """Every spelling of a unit to its first spelling in the ``[units]`` table."""
     return {spelling: group[0] for group in _unit_groups() for spelling in group}
+
+
+@functools.cache
+def _antonym_pairs() -> tuple[tuple[frozenset[str], frozenset[str]], ...]:
+    """Each entry of ``[antonyms]``: the spellings of one side, and of the opposite side."""
+    rows = tomllib.loads(DEFAULT_RULES.read_text())["antonyms"]["pairs"]
+    return tuple((frozenset(a.split()), frozenset(b.split())) for a, b in rows)
 
 
 def _decimal(text: str) -> Decimal | None:
@@ -378,16 +389,39 @@ def _asserts(text: str) -> tuple[frozenset[tuple[str, str]], bool]:
     return quantities, bool(_NEGATOR.search(low))
 
 
-def same_finding(a: str, b: str, threshold: float) -> bool:
-    """Whether two claims state one finding: overlapping words, same numbers, same polarity.
+def _overlap(wa: frozenset[str], wb: frozenset[str], threshold: float) -> bool:
+    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= threshold
 
-    A pair that differs in a number or in negation is never the same finding, however many
+
+def related_finding(a: str, b: str, threshold: float) -> bool:
+    """Whether two claims share enough words to be about one thing: no judgement of what they say.
+
+    A pair that passes may say the opposite ("approved" against "rejected") or swap who did
+    what to whom, so it is shown as a related report and never counted as backing.
+    """
+    return _overlap(words(a), words(b), threshold)
+
+
+def same_finding(a: str, b: str, threshold: float) -> bool:
+    """Whether code is confident two claims state one finding, so one may back the other.
+
+    Needs overlapping words and the same numbers and polarity, and rules out the two flips
+    that keep the words: an opposite verb (the ``[antonyms]`` table) and a swapped order of
+    the shared words ("France exports to Germany" against "Germany exports to France").
+    A pair differing in a number or in negation is never the same finding, however many
     words they share ("supports streaming" against "does not support streaming").
     """
     if _asserts(a) != _asserts(b):
         return False
     wa, wb = words(a), words(b)
-    return bool(wa and wb) and len(wa & wb) / len(wa | wb) >= threshold
+    if not _overlap(wa, wb, threshold):
+        return False
+    only_a, only_b = wa - wb, wb - wa
+    if any(
+        (x & only_a and y & only_b) or (y & only_a and x & only_b) for x, y in _antonym_pairs()
+    ):
+        return False
+    return [w for w in _word_order(a) if w in wb] == [w for w in _word_order(b) if w in wa]
 
 
 @dataclass(frozen=True)
@@ -400,24 +434,55 @@ class ClaimRating:
     label: str
     weak_backers: int = 0  # how many of ``corroborators`` are of a weak kind
     rules_version: str = ""
+    # URLs of other sites whose claim shares the words but that code is not confident says the
+    # same thing; shown, never counted, never able to clear a warning.
+    related: tuple[str, ...] = ()
+    unrated_backers: int = 0  # how many of ``corroborators`` no rule rated (not weak, not known)
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def label(rating: SourceRating | None, corroborated_by: int, weak_backers: int = 0) -> str:
-    """The reader's line, e.g. "primary · 2025 · corroborated by 3 (+2 weak)".
+def label(
+    rating: SourceRating | None,
+    corroborated_by: int,
+    weak_backers: int = 0,
+    unrated_backers: int = 0,
+    related: int = 0,
+) -> str:
+    """The reader's line, e.g. "primary · 2025 · corroborated by 3 (1 of them unrated, +2 weak)".
 
-    ``corroborated_by`` counts the backers that are not of a weak kind; weak ones show apart.
+    ``corroborated_by`` counts the backers that are not of a weak kind, ``unrated_backers`` of
+    them no rule rated; weak ones show apart. A related report is named, never counted.
     """
     if rating is None:
         return "unrated"
     when = "undated" if rating.published is None else rating.published
     when += " (old)" if rating.old else ""
     backing = f"corroborated by {corroborated_by}" if corroborated_by else "uncorroborated"
+    notes = []
+    if unrated_backers:
+        notes.append(f"{unrated_backers} of them unrated")
     if weak_backers:
-        backing += f" (+{weak_backers} weak)"
+        notes.append(f"+{weak_backers} weak")
+    if notes:
+        backing += f" ({', '.join(notes)})"
+    if related:
+        backing += f" ({related} related report{'s' if related > 1 else ''}, not counted)"
     return " · ".join((rating.kind, when, backing))
+
+
+def _evidence_order(
+    ratings: Mapping[str, SourceRating], rules: Rules, entry: tuple[bool, str]
+) -> tuple[bool, bool, int, str]:
+    """Which of one site's pieces of evidence stands for it: confident before related, a
+    backer that is not weak before a weak one, the stronger kind, then the link itself, so the
+    answer never depends on the order the evidence arrived in."""
+    confident, url = entry
+    rating = ratings.get(url)
+    kind = rating.kind if rating else UNRATED
+    rank = KINDS.index(kind) if kind in KINDS else len(KINDS)
+    return (not confident, kind in rules.weak_kinds, rank, url)
 
 
 def rate_claims(
@@ -429,34 +494,56 @@ def rate_claims(
     """Rate ``(claim id, text, source url)`` triples.
 
     ``restated`` maps a claim id to URLs that said the same thing but were dropped as
-    duplicates of it by the run. A supporter is another claim whose words overlap enough, or
-    a restating URL; corroboration counts distinct domains other than the claim's own.
+    duplicates of it by the run. A backer is another claim that ``same_finding`` is confident
+    about, or a restating URL; corroboration counts distinct domains other than the claim's
+    own. A claim that only shares words (``related_finding``) is listed as related and never
+    counts. A site with several pieces of evidence counts once, by ``_evidence_order``.
     """
     triples = list(claims)
     version = rules_version(rules)
     out: dict[str, ClaimRating] = {}
     for claim_id, text, url in triples:
         own = domain_of(url)
-        support: dict[str, str] = {}
+        evidence: dict[str, list[tuple[bool, str]]] = {}
         for other_id, other_text, other_url in triples:
-            if other_id != claim_id and same_finding(text, other_text, rules.similar):
-                support.setdefault(domain_of(other_url), other_url)
+            if other_id == claim_id:
+                continue
+            if same_finding(text, other_text, rules.similar):
+                evidence.setdefault(domain_of(other_url), []).append((True, other_url))
+            elif related_finding(text, other_text, rules.similar):
+                evidence.setdefault(domain_of(other_url), []).append((False, other_url))
         for extra in (restated or {}).get(claim_id, ()):
-            support.setdefault(domain_of(extra), extra)
-        support.pop(own, None)
+            evidence.setdefault(domain_of(extra), []).append((True, extra))
+        evidence.pop(own, None)
+        chosen = {
+            site: min(entries, key=lambda e: _evidence_order(ratings, rules, e))
+            for site, entries in evidence.items()
+        }
+        support = {site: u for site, (confident, u) in sorted(chosen.items()) if confident}
+        related = tuple(u for site, (confident, u) in sorted(chosen.items()) if not confident)
         rating = ratings.get(url)
         backers = [ratings.get(u) for u in support.values()]
         weak_backers = sum(1 for r in backers if r is not None and r.kind in rules.weak_kinds)
+        unrated_backers = sum(1 for r in backers if r is None or r.kind == UNRATED)
         kinds = {rating.kind if rating else UNRATED} | {r.kind for r in backers if r is not None}
         out[claim_id] = ClaimRating(
             claim_id,
             tuple(support.values()),
             kinds <= rules.weak_kinds,
-            label(rating, len(support) - weak_backers, weak_backers),
+            label(
+                rating, len(support) - weak_backers, weak_backers, unrated_backers, len(related)
+            ),
             weak_backers,
             version,
+            related,
+            unrated_backers,
         )
     return out
+
+
+def weak_rule(rules: Rules) -> str:
+    """The configured weak rule as a reader reads it: "tertiary", "secondary or tertiary"."""
+    return " or ".join(k for k in KINDS if k in rules.weak_kinds)
 
 
 def weak_key(claim_id: str) -> str:
@@ -464,10 +551,11 @@ def weak_key(claim_id: str) -> str:
     return f"{WEAK_PREFIX}[{claim_id}]: "
 
 
-def weak_question(claim_id: str, text: str) -> str:
+def weak_question(claim_id: str, text: str, rule: str) -> str:
+    """The open question for a weak claim; ``rule`` is ``weak_rule``: what the setting says."""
     return (
-        f"{weak_key(claim_id)}{text} — only blogs, forums or social posts back this; "
-        "treat it as an opinion until a primary or secondary source says it."
+        f"{weak_key(claim_id)}{text} — limited support in the sources checked: only sources "
+        f"rated {rule} back this; treat it as an opinion until a source of another kind says it."
     )
 
 
@@ -475,18 +563,21 @@ def sync_weak_questions(
     questions: list[str],
     claims: Iterable[tuple[str, str]],
     weak: Collection[str],
-    settled: Collection[str],
+    held: Collection[str],
+    rule: str,
 ) -> list[str]:
     """The page's questions with one WEAK line per weak claim, refreshed in place.
 
     A WEAK line written before claim ids existed (``WEAK: text — ...``) is matched by its
     text and rewritten in the new form, so the two never sit side by side.
 
-    ``claims`` is ``(id, text)`` of this run's claims. A claim no longer weak loses its
-    line; a weak one keeps its place and gets its text refreshed; a new weak one is added at
-    the end, but only when its id is in ``settled`` (the page took it: not a duplicate of a
-    claim already seen, not rejected by a stronger one). A duplicate keeps whatever line
-    it had, migrated if old. Lines of other claims and all other questions are untouched.
+    ``claims`` is ``(id, text)`` of this run's claims and ``weak`` the ids whose rating in force
+    is weak (the saved one: ``page_weak``). A claim no longer weak loses its line; a weak one
+    keeps its place and gets its text refreshed; a weak one the page carries (``held``: added
+    on this run or already there as a duplicate) gets a line at the end if it had none, so a
+    rule change that makes a duplicate weak shows on the page too. A claim the page does not
+    carry (rejected by a stronger one) gets none. Lines of other claims and all other
+    questions are untouched.
     """
     out = list(questions)
     for claim_id, text in claims:
@@ -497,13 +588,13 @@ def sync_weak_questions(
         legacy = [i for i in at if out[i].startswith(old)]
         if claim_id not in weak:
             out = [q for i, q in enumerate(out) if i not in at]
-        elif claim_id in settled and at:
-            out[at[0]] = weak_question(claim_id, text)
+        elif claim_id in held and at:
+            out[at[0]] = weak_question(claim_id, text, rule)
             out = [q for i, q in enumerate(out) if i == at[0] or i not in at]
-        elif claim_id in settled:
-            out.append(weak_question(claim_id, text))
-        elif legacy:  # a duplicate keeps its line, but an old-form one is rewritten
-            out[legacy[0]] = weak_question(claim_id, text)
+        elif claim_id in held:
+            out.append(weak_question(claim_id, text, rule))
+        elif legacy:  # a claim the page does not carry keeps an old-form line, rewritten
+            out[legacy[0]] = weak_question(claim_id, text, rule)
             out = [q for i, q in enumerate(out) if i == legacy[0] or i not in legacy]
     return out
 
@@ -531,6 +622,30 @@ def _strength(claim: Mapping[str, Any]) -> tuple[bool, int]:
     return not claim["weak"], len(claim["corroborators"])
 
 
+def replaces(was: Mapping[str, Any] | None, new: ClaimRating, settled: Collection[str]) -> bool:
+    """Whether this run's rating replaces the stored one: the one rule ``save`` and the page
+    both follow, so the file, the WEAK lines and what the cockpit reads never disagree."""
+    return (
+        was is None
+        or was.get("rules_version") != new.rules_version
+        or new.claim_id in settled
+        or _strength(new.to_json()) >= _strength(was)
+    )
+
+
+def page_weak(
+    stored: Mapping[str, Mapping[str, Any]],
+    claims: Iterable[ClaimRating],
+    settled: Collection[str],
+) -> set[str]:
+    """Ids of this run's claims that are weak under the rating ``save`` will leave stored."""
+    return {
+        c.claim_id
+        for c in claims
+        if (c.weak if replaces(stored.get(c.claim_id), c, settled) else stored[c.claim_id]["weak"])
+    }
+
+
 def save(
     wiki_root: Path,
     slug: str,
@@ -555,14 +670,8 @@ def save(
         stored = load(wiki_root, slug)
         replaced = False
         for c in claims:
-            new, was = c.to_json(), stored["claims"].get(c.claim_id)
-            if (
-                was is None
-                or was.get("rules_version") != c.rules_version
-                or c.claim_id in settled
-                or _strength(new) >= _strength(was)
-            ):
-                stored["claims"][c.claim_id] = new
+            if replaces(stored["claims"].get(c.claim_id), c, settled):
+                stored["claims"][c.claim_id] = c.to_json()
                 replaced = True
         for s in sources:
             was = stored["sources"].get(s.url)

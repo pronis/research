@@ -156,7 +156,7 @@ def test_restore_then_re_ask_stores_the_label_the_page_lists(make_server, tmp_pa
         shutil.rmtree(wiki.root / ".seen")
         wiki = Wiki(wiki.root)
         second = _two_site_run(base, wiki, ["/blog/ruff"])
-    assert second.settled and "Weakly supported" in second.page.digest
+    assert second.settled and "Limited support in the sources checked" in second.page.digest
     save(wiki.root, "ruff", second.source_ratings, second.claim_ratings.values(), second.settled)
     stored = load(wiki.root, "ruff")["claims"]
     assert stored and all(c["weak"] for c in stored.values()), "the store says what the page lists"
@@ -264,7 +264,7 @@ def test_path_only_rules_come_last(rules):
 def test_the_lent_weak_suffix_is_the_literal_contexts_guest_answer_pins():
     from research.plugin import LENT_WEAK
 
-    assert LENT_WEAK == " (weak source: a blog, forum or post; an opinion)"
+    assert LENT_WEAK == " (Limited support in the sources checked: an opinion)"
 
 
 # --- exact big numbers, currency suffix, ambiguous groups ------------------------------

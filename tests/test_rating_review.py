@@ -40,6 +40,7 @@ from research.wiki import Wiki
 
 from .test_rating import FACT, QUESTION, SiteHandler, _rated, _step
 
+LIMITED = "Limited support in the sources checked"
 FIXTURE = Path(__file__).parent / "fixtures" / "source_labels.json"
 
 
@@ -180,18 +181,21 @@ def test_only_non_weak_backers_count_as_corroboration(rules):
 
 def test_the_weak_question_is_keyed_on_the_claim_id_and_refreshed_in_place():
     other = "Is it fast?"
-    qs = [other, weak_question("aaa", "old text"), "WEAK[bbb]: kept"]
-    out = sync_weak_questions(qs, [("aaa", "new text")], {"aaa"}, {"aaa"})
+    qs = [other, weak_question("aaa", "old text", "tertiary"), "WEAK[bbb]: kept"]
+    out = sync_weak_questions(qs, [("aaa", "new text")], {"aaa"}, {"aaa"}, "tertiary")
     assert out[0] == other and out[2] == "WEAK[bbb]: kept"
-    assert out[1] == weak_question("aaa", "new text") and len(out) == 3
-    assert sync_weak_questions(out, [("aaa", "new text")], {"aaa"}, {"aaa"}) == out, "idempotent"
+    assert out[1] == weak_question("aaa", "new text", "tertiary") and len(out) == 3
+    again = sync_weak_questions(out, [("aaa", "new text")], {"aaa"}, {"aaa"}, "tertiary")
+    assert again == out, "idempotent"
 
 
-def test_a_claim_no_longer_weak_loses_its_line_and_a_duplicate_adds_none():
-    qs = [weak_question("aaa", "t")]
-    assert sync_weak_questions(qs, [("aaa", "t")], set(), {"aaa"}) == []
-    assert sync_weak_questions([], [("aaa", "t")], {"aaa"}, set()) == [], "not taken: no line"
-    assert sync_weak_questions(qs, [("aaa", "t2")], {"aaa"}, set()) == qs, "duplicate: untouched"
+def test_a_claim_no_longer_weak_loses_its_line_and_a_claim_not_on_the_page_gets_none():
+    qs = [weak_question("aaa", "t", "tertiary")]
+    assert sync_weak_questions(qs, [("aaa", "t")], set(), {"aaa"}, "tertiary") == []
+    assert sync_weak_questions([], [("aaa", "t")], {"aaa"}, set(), "tertiary") == [], "not held"
+    assert sync_weak_questions(qs, [("aaa", "t2")], {"aaa"}, set(), "tertiary") == qs
+    held = sync_weak_questions([], [("aaa", "t")], {"aaa"}, {"aaa"}, "tertiary")
+    assert held == qs, "a weak claim the page carries (a duplicate too) has its line"
     assert weak_key("aaa") in qs[0]
 
 
@@ -208,7 +212,7 @@ def test_two_runs_of_one_question_leave_one_weak_line(make_server, tmp_path):
 
         def run():
             def chat(messages):
-                if "Weakly" in messages[0]["content"] or "digest" in messages[0]["content"][:200]:
+                if "Limited" in messages[0]["content"] or "digest" in messages[0]["content"][:200]:
                     return json.dumps({"digest": "d", "order": ["c1"]})
                 return _step(blog_claim, "fastest Python linter", "speed")
 
@@ -388,11 +392,12 @@ def test_rules_match_without_regard_to_case(tmp_path, monkeypatch):
 def test_a_first_commit_weak_line_is_replaced_never_left_beside_the_new_one():
     legacy = "WEAK: Blog says X. — only blogs back this (tertiary · undated); treat it."
     qs = ["Other?", legacy]
-    out = sync_weak_questions(qs, [("aaa", "Blog says X.")], {"aaa"}, {"aaa"})
-    assert out == ["Other?", weak_question("aaa", "Blog says X.")]
-    dup = sync_weak_questions(qs, [("aaa", "Blog says X.")], {"aaa"}, set())
-    assert dup == ["Other?", weak_question("aaa", "Blog says X.")], "a duplicate is migrated too"
-    strong = sync_weak_questions(qs, [("aaa", "Blog says X.")], set(), {"aaa"})
+    out = sync_weak_questions(qs, [("aaa", "Blog says X.")], {"aaa"}, {"aaa"}, "tertiary")
+    assert out == ["Other?", weak_question("aaa", "Blog says X.", "tertiary")]
+    dup = sync_weak_questions(qs, [("aaa", "Blog says X.")], {"aaa"}, set(), "tertiary")
+    migrated = ["Other?", weak_question("aaa", "Blog says X.", "tertiary")]
+    assert dup == migrated, "a duplicate is migrated too"
+    strong = sync_weak_questions(qs, [("aaa", "Blog says X.")], set(), {"aaa"}, "tertiary")
     assert strong == ["Other?"], "a claim no longer weak loses the old line as well"
 
 
@@ -417,7 +422,7 @@ def test_the_lent_answer_marks_a_weak_finding(rules):
         }
     )
     lines = text.splitlines()
-    assert "1. A. [1] (weak source: a blog, forum or post; an opinion)" in lines
+    assert "1. A. [1] (Limited support in the sources checked: an opinion)" in lines
     assert "2. B. [2]" in lines and "3. C. [2]" in lines
 
 
@@ -476,7 +481,7 @@ def test_a_re_ask_with_only_the_blog_keeps_the_stored_label_and_lists_nothing_we
         assert before and not any(c["weak"] for c in before.values()), "the docs page backs it"
         second = _two_site_run(base, wiki, ["/blog/ruff"])
     assert all(c.weak for c in second.claim_ratings.values()), "alone, the blog claim is weak"
-    assert "Weakly supported" not in second.page.digest, "a duplicate is not a new opinion"
+    assert LIMITED not in second.page.digest, "a duplicate is not a new opinion"
     assert not [q for q in second.page.questions if q.startswith("WEAK")]
     after = _save_run(wiki, second)
     assert after == before, "a duplicate never overwrites a label the page already carries"
@@ -487,7 +492,7 @@ def test_a_new_claim_in_a_re_ask_is_rated_and_listed_when_weak(make_server, tmp_
     with make_server(SiteHandler) as base:
         result = _two_site_run(base, wiki, ["/blog/ruff"])
     assert result.claim_ratings and all(c.weak for c in result.claim_ratings.values())
-    assert "Weakly supported" in result.page.digest and SHARED in result.page.digest
+    assert LIMITED in result.page.digest and SHARED in result.page.digest
     stored = _save_run(wiki, result)
     assert stored and all(c["weak"] for c in stored.values()), "a first sighting is stored as is"
 
