@@ -28,6 +28,7 @@ from research.rating import (
     published,
     rate_claims,
     rate_source,
+    related_finding,
     same_finding,
     save,
     sync_weak_questions,
@@ -67,10 +68,10 @@ def test_a_pair_that_differs_in_a_number_or_a_negation_is_not_one_finding(a, b):
     assert not same_finding(b, a, 0.6)
 
 
-def test_the_same_claim_reworded_still_counts_as_one_finding():
+def test_a_reworded_claim_is_related_and_only_a_restatement_is_one_finding():
     assert same_finding(FACT, FACT.lower(), 0.6)
     new, then = "Python 3.12 added a new type syntax", "Python 3.12 adds a new type syntax"
-    assert same_finding(new, then, 0.5)
+    assert not same_finding(new, then, 0.5) and related_finding(new, then, 0.5)
 
 
 def test_a_contradicting_claim_does_not_corroborate_a_weak_blog_claim(rules):

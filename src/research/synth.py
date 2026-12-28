@@ -1092,27 +1092,47 @@ def present(
     return digest.strip(), strong + [c for c in shown if c.id in weak]
 
 
+WEAK_LISTED_ENV = "PRONIS_RESEARCH_WEAK_LISTED"
+DEFAULT_WEAK_LISTED = 5
+
+
+def weak_listed() -> int:
+    """How many findings the all-weak answer lists before "and N more" (read when called)."""
+    try:
+        return max(1, int(env(WEAK_LISTED_ENV, DEFAULT_WEAK_LISTED)))
+    except ValueError:
+        return DEFAULT_WEAK_LISTED
+
+
 def weak_list(
     digest: str,
     claims: Sequence[Claim],
     weak: Collection[str],
     settled: Collection[str],
     rule: str = "",
+    held: Collection[str] | None = None,
 ) -> str:
     """The digest as the page keeps it when some or all of its evidence is weak.
 
     When every claim is weak the model's summary is replaced, by code, with a lead saying so
-    and each finding attributed to its source ("example.org reports that ..."): a presenter
-    that ignored its instruction cannot leave a bare assertion on the page. Otherwise the
+    and each finding the page took, once, attributed to its source ("example.org reports
+    that ..."), up to ``weak_listed()`` and then "and N more": a presenter that ignored its
+    instruction cannot leave a bare assertion on the page. Otherwise the
     digest stays and ends with the weak claims the page took on this run, as opinions;
-    ``settled`` is the claims the page took, so a duplicate or a rejected claim is not listed.
+    ``settled`` is the claims the page took, so a duplicate or a rejected claim is not listed;
+    ``held`` (the claims the page carries, a repeat included, never a rejected one) is the set
+    the all-weak answer is written from.
     """
-    if claims and all(c.id in weak for c in claims):
-        said = (
+    listed = list({c.id: c for c in claims if c.id in (settled if held is None else held)}.values())
+    if listed and all(c.id in weak for c in listed):
+        cap = weak_listed()
+        said = [
             f"- {host_of(c.source_url) or 'A source'} reports that {c.text}"
             + (f" ({c.source_url})" if c.source_url else "")
-            for c in claims
-        )
+            for c in listed[:cap]
+        ]
+        if len(listed) > cap:
+            said.append(f"- and {len(listed) - cap} more")
         return all_weak_lead(rule) + "\n".join(said)
     flagged = [c for c in claims if c.id in weak and c.id in settled]
     if not flagged:
@@ -1470,9 +1490,12 @@ def research(
     stored = load_or_warn(wiki.root, slug)[0]["claims"] if wiki is not None else {}
     in_force = page_weak(stored, claim_ratings.values(), settled)
     held = {c.id for c in claims if page.claim(c.id) is not None}
-    page.digest = weak_list(page.digest, claims, in_force, settled, weak_rule(rules))
+    page.digest = weak_list(page.digest, claims, in_force, settled, weak_rule(rules), held)
+    # A WEAK line the owner deleted by hand returns only when the claim is new to the page or
+    # its weak flag changed since the stored rating, never on an unchanged re-ask.
+    renew = {c for c in in_force if c in settled or not (stored.get(c) or {}).get("weak")}
     page.questions = sync_weak_questions(
-        page.questions, [(c.id, c.text) for c in claims], in_force, held, weak_rule(rules)
+        page.questions, [(c.id, c.text) for c in claims], in_force, held, weak_rule(rules), renew
     )
     if wiki is not None:
         wiki.save(page)

@@ -346,39 +346,6 @@ shared = ["github.io", "gitlab.io", "blogspot.com", "wordpress.com", "substack.c
   "s3.amazonaws.com", "amazonaws.com", "cloudfront.net", "gov.uk", "co.uk", "org.uk", "ac.uk",
   "gouv.fr", "com.au", "co.jp", "co.nz", "co.za", "com.br"]
 
-# Words that state opposite things about one subject ("approved" against "rejected"). Each
-# entry is two sides, each a list of spellings separated by spaces (only words of four letters
-# or more are ever compared). Two claims that share nearly all their words but hold one word
-# of each side are related reports, never one finding, so one never backs the other.
-# shortcut: a short list of common verbs and comparatives, not a thesaurus; a flip this list
-# lacks still passes as the same finding when the shared words keep their order, so extend it
-# when a wrong match shows up.
-[antonyms]
-pairs = [
-  ["approve approves approved approving approuve approuvé approuvée approuvés",
-   "reject rejects rejected rejecting rejette rejeté rejetée rejetés"],
-  ["accept accepts accepted accepting accepte accepté acceptée", "refuse refuses refused refusé refusée"],
-  ["allow allows allowed allowing autorise autorisé autorisée",
-   "ban bans banned banning forbid forbids forbade forbidden interdit interdite interdire"],
-  ["increase increases increased rise rises rose grow grows grew augmente augmenté hausse",
-   "decrease decreases decreased fall falls fell drop drops dropped shrink shrinks shrank diminue diminué baisse baissé"],
-  ["wins won gagne gagné", "lose loses lost perd perdu"],
-  ["pass passes passed réussi", "fail fails failed échoué echoué"],
-  ["support supports supported soutient soutenu", "oppose opposes opposed opposé"],
-  ["open opens opened ouvre ouvert", "close closes closed ferme fermé"],
-  ["start starts started begin begins began commence commencé", "stop stops stopped ends ended arrête arrêté termine terminé"],
-  ["adds added ajoute ajouté", "remove removes removed delete deletes deleted supprime supprimé retire retiré"],
-  ["enable enables enabled activé active", "disable disables disabled désactivé désactive"],
-  ["confirm confirms confirmed confirme confirmé", "deny denies denied dément démenti"],
-  ["import imports imported importe importé", "export exports exported exporte exporté"],
-  ["buys bought achète acheté", "sell sells sold vend vendu"],
-  ["faster quicker higher more", "slower lower less fewer"],
-  ["before avant", "after après"],
-  ["true vrai", "false faux"],
-  ["legal légal", "illegal illégal"],
-  ["safe", "unsafe dangerous"],
-]
-
 # Units after a number. Two claims with the same number and another unit ("10 MB", "10 GB") are
 # different findings. Each group lists the spellings of one unit; the first is its name. A unit
 # is a measure (bytes, seconds, metres, a currency, a percent), never an ordinary noun. A rate

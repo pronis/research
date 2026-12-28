@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import tomllib
+import unicodedata
 import uuid
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -286,12 +287,13 @@ def rate_source(url: str, text: str, retrieved: str, rules: Rules) -> SourceRati
     )
 
 
+def _fold(text: str) -> str:
+    """One spelling of a text: composed accents (an NFD é equals an NFC é), case folded."""
+    return unicodedata.normalize("NFC", text).casefold().replace("\u2019", "'")
+
+
 def words(text: str) -> frozenset[str]:
-    return frozenset(_WORD.findall(text.lower()))
-
-
-def _word_order(text: str) -> list[str]:
-    return list(dict.fromkeys(_WORD.findall(text.lower())))
+    return frozenset(_WORD.findall(_fold(text)))
 
 
 CLASSIFIER_VERSION = 2  # bump when the classifier's code changes what a rule table decides
@@ -310,13 +312,6 @@ def _unit_groups() -> list[list[str]]:
 def _unit_names() -> dict[str, str]:
     """Every spelling of a unit to its first spelling in the ``[units]`` table."""
     return {spelling: group[0] for group in _unit_groups() for spelling in group}
-
-
-@functools.cache
-def _antonym_pairs() -> tuple[tuple[frozenset[str], frozenset[str]], ...]:
-    """Each entry of ``[antonyms]``: the spellings of one side, and of the opposite side."""
-    rows = tomllib.loads(DEFAULT_RULES.read_text())["antonyms"]["pairs"]
-    return tuple((frozenset(a.split()), frozenset(b.split())) for a, b in rows)
 
 
 def _decimal(text: str) -> Decimal | None:
@@ -402,26 +397,36 @@ def related_finding(a: str, b: str, threshold: float) -> bool:
     return _overlap(words(a), words(b), threshold)
 
 
-def same_finding(a: str, b: str, threshold: float) -> bool:
-    """Whether code is confident two claims state one finding, so one may back the other.
+_TOKEN = re.compile(r"#[^#]*#|[^\W_]+(?:'[^\W_]+)*")
 
-    Needs overlapping words and the same numbers and polarity, and rules out the two flips
-    that keep the words: an opposite verb (the ``[antonyms]`` table) and a swapped order of
-    the shared words ("France exports to Germany" against "Germany exports to France").
-    A pair differing in a number or in negation is never the same finding, however many
-    words they share ("supports streaming" against "does not support streaming").
+
+def _tokens(text: str) -> list[str]:
+    """Every word of a claim in order, short ones and negations included, each quantity as one
+    token holding its value and unit so "1,000 MB" and "1000 MB" read alike and "5" against
+    "6" never do."""
+    table, names = _unit_table(), _unit_names()
+
+    def quantity(m: re.Match[str]) -> str:
+        value, unit = _quantity(m)
+        spare = [
+            w for w in (m["w1"], m["w2"]) if w and w not in table["magnitudes"] and w not in names
+        ]
+        return f" #{value}|{unit}# " + " ".join(spare) + " "
+
+    return _TOKEN.findall(_QUANTITY.sub(quantity, _fold(text)))
+
+
+def same_finding(a: str, b: str, threshold: float) -> bool:
+    """Whether code is confident two claims are one restatement, so one may back the other.
+
+    Only the same words in the same order and the same quantities: every word counts, the
+    short ones and the negations too ("not", "failed", "pas"), so any other pair that shares
+    words (a flipped verb, a swapped role, another place or day) is not confident and is
+    shown as a related report by ``related_finding``. A closed list of opposites cannot
+    decide contradiction; the price is that a real paraphrase also shows only as related.
     """
-    if _asserts(a) != _asserts(b):
-        return False
-    wa, wb = words(a), words(b)
-    if not _overlap(wa, wb, threshold):
-        return False
-    only_a, only_b = wa - wb, wb - wa
-    if any(
-        (x & only_a and y & only_b) or (y & only_a and x & only_b) for x, y in _antonym_pairs()
-    ):
-        return False
-    return [w for w in _word_order(a) if w in wb] == [w for w in _word_order(b) if w in wa]
+    ta, tb = _tokens(a), _tokens(b)
+    return bool(ta) and ta == tb and _asserts(a) == _asserts(b) and related_finding(a, b, threshold)
 
 
 @dataclass(frozen=True)
@@ -450,10 +455,10 @@ def label(
     unrated_backers: int = 0,
     related: int = 0,
 ) -> str:
-    """The reader's line, e.g. "primary · 2025 · corroborated by 3 (1 of them unrated, +2 weak)".
+    """The reader's line, e.g. "primary · 2025 · corroborated by 3 (+2 weak, 1 unrated report)".
 
-    ``corroborated_by`` counts the backers that are not of a weak kind, ``unrated_backers`` of
-    them no rule rated; weak ones show apart. A related report is named, never counted.
+    ``corroborated_by`` counts the rated backers that are not of a weak kind; weak ones, ones no
+    rule rated and related reports show apart and never count towards it.
     """
     if rating is None:
         return "unrated"
@@ -461,14 +466,16 @@ def label(
     when += " (old)" if rating.old else ""
     backing = f"corroborated by {corroborated_by}" if corroborated_by else "uncorroborated"
     notes = []
-    if unrated_backers:
-        notes.append(f"{unrated_backers} of them unrated")
     if weak_backers:
         notes.append(f"+{weak_backers} weak")
+    if unrated_backers:
+        notes.append(f"{unrated_backers} unrated report{'s' if unrated_backers > 1 else ''}")
+    if related:
+        notes.append(f"{related} related report{'s' if related > 1 else ''}")
+    if unrated_backers or related:
+        notes.append("not counted")
     if notes:
         backing += f" ({', '.join(notes)})"
-    if related:
-        backing += f" ({related} related report{'s' if related > 1 else ''}, not counted)"
     return " · ".join((rating.kind, when, backing))
 
 
@@ -523,15 +530,21 @@ def rate_claims(
         related = tuple(u for site, (confident, u) in sorted(chosen.items()) if not confident)
         rating = ratings.get(url)
         backers = [ratings.get(u) for u in support.values()]
-        weak_backers = sum(1 for r in backers if r is not None and r.kind in rules.weak_kinds)
-        unrated_backers = sum(1 for r in backers if r is None or r.kind == UNRATED)
-        kinds = {rating.kind if rating else UNRATED} | {r.kind for r in backers if r is not None}
+        rated = [r for r in backers if r is not None and r.kind != UNRATED]
+        weak_backers = sum(1 for r in rated if r.kind in rules.weak_kinds)
+        unrated_backers = len(backers) - len(rated)
+        # An unrated backer is not evidence of strength: only a rated one can clear a warning.
+        kinds = {rating.kind if rating else UNRATED} | {r.kind for r in rated}
         out[claim_id] = ClaimRating(
             claim_id,
             tuple(support.values()),
             kinds <= rules.weak_kinds,
             label(
-                rating, len(support) - weak_backers, weak_backers, unrated_backers, len(related)
+                rating,
+                len(rated) - weak_backers,
+                weak_backers,
+                unrated_backers,
+                len(related),
             ),
             weak_backers,
             version,
@@ -565,6 +578,7 @@ def sync_weak_questions(
     weak: Collection[str],
     held: Collection[str],
     rule: str,
+    renew: Collection[str] | None = None,
 ) -> list[str]:
     """The page's questions with one WEAK line per weak claim, refreshed in place.
 
@@ -575,9 +589,11 @@ def sync_weak_questions(
     is weak (the saved one: ``page_weak``). A claim no longer weak loses its line; a weak one
     keeps its place and gets its text refreshed; a weak one the page carries (``held``: added
     on this run or already there as a duplicate) gets a line at the end if it had none, so a
-    rule change that makes a duplicate weak shows on the page too. A claim the page does not
-    carry (rejected by a stronger one) gets none. Lines of other claims and all other
-    questions are untouched.
+    rule change that makes a duplicate weak shows on the page too, but only when it is in
+    ``renew`` (the claim is new to the page or its weak flag changed since the stored rating;
+    ``None`` means every held claim): a line the owner deleted by hand stays deleted on an
+    unchanged re-ask. A claim the page does not carry (rejected by a stronger one) gets none.
+    Lines of other claims and all other questions are untouched.
     """
     out = list(questions)
     for claim_id, text in claims:
@@ -591,7 +607,7 @@ def sync_weak_questions(
         elif claim_id in held and at:
             out[at[0]] = weak_question(claim_id, text, rule)
             out = [q for i, q in enumerate(out) if i == at[0] or i not in at]
-        elif claim_id in held:
+        elif claim_id in held and (renew is None or claim_id in renew):
             out.append(weak_question(claim_id, text, rule))
         elif legacy:  # a claim the page does not carry keeps an old-form line, rewritten
             out[legacy[0]] = weak_question(claim_id, text, rule)
