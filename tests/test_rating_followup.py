@@ -446,3 +446,10 @@ def test_only_an_entity_ending_in_a_semicolon_is_decoded():
     assert rating._fold("a&section=2") == "a&section=2"
     assert rating._fold("a &copy2024") == "a &copy2024"
     assert rating._fold("a &copy; b") == "a \u00a9 b"
+
+
+def test_an_unknown_entity_name_is_left_as_written():
+    # html.unescape alone turns "&notit;" into "\u00acit;" by matching the "not" prefix.
+    assert rating._fold("a &notit; b") == "a &notit; b"
+    assert rating._fold("a &ampx; b") == "a &ampx; b"
+    assert rating._fold("a &#38; b &AMP; c") == "a & b & c"

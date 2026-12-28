@@ -14,6 +14,7 @@ import fcntl
 import functools
 import hashlib
 import html
+import html.entities
 import ipaddress
 import json
 import os
@@ -304,12 +305,19 @@ _DATELINE = re.compile(
 _ENTITY = re.compile(r"&(?:#\d+|#x[0-9a-fA-F]+|[A-Za-z]+);")
 
 
+def _entity(m: re.Match) -> str:
+    # html.unescape decodes an unknown name by its prefix ("&notit;"): only known names decode.
+    if m[0].startswith("&#") or m[0][1:] in html.entities.html5:
+        return html.unescape(m[0])
+    return m[0]
+
+
 def _fold(text: str) -> str:
     """One spelling of a text, for comparison only: composed accents (an NFD \u00e9 equals an NFC
     \u00e9), case folded, quotes unified, HTML entities ending in a semicolon decoded and a leading
     wire-agency dateline dropped. Nothing else is folded: an accent, a dotted abbreviation or a
     word can change what a claim says."""
-    text = _ENTITY.sub(lambda m: html.unescape(m[0]), text)
+    text = _ENTITY.sub(_entity, text)
     text = _DATELINE.sub("", unicodedata.normalize("NFC", text), count=1)
     return text.casefold().replace("\u2019", "'")
 
