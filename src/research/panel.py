@@ -15,11 +15,16 @@ over an import across lane directories.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any
 
+from .rating import WEAK_PREFIX
 from .synth import UNVERIFIED
 from .wiki import DISPUTED, Page
+
+# WEAK[<claim id>]: text (an older page may carry the id-less WEAK: form)
+_WEAK_LINE = re.compile(rf"{WEAK_PREFIX}(?:\[[0-9a-f]+\])?: ")
 
 PANEL_EVENT = "a2ui.panel"
 
@@ -92,7 +97,11 @@ def _claim_item(text: str, props: dict[str, Any], badges: list[str]) -> dict[str
 
 
 def panel(
-    page: Page, *, confidence: Mapping[str, float] | None = None, max_claims: int = 12
+    page: Page,
+    *,
+    confidence: Mapping[str, float] | None = None,
+    ratings: Mapping[str, str] | None = None,
+    max_claims: int = 12,
 ) -> dict[str, Any]:
     """A page as the A2UI value of ``CUSTOM {name:"a2ui.panel"}``.
 
@@ -102,6 +111,7 @@ def panel(
     its mechanical evidence grade alone, which is the honest default.
     """
     confidence = confidence or {}
+    ratings = ratings or {}
     children = [_node("heading", {"text": page.title})]
     if page.digest:
         children.append(_node("text", {"text": page.digest}))
@@ -112,12 +122,22 @@ def panel(
         if claim.id in confidence:
             props["confidence"] = round(float(confidence[claim.id]), 2)
             badges.append(f"conf {props['confidence']:.2f}")
+        if claim.id in ratings:
+            badges.append(ratings[claim.id])
         items.append(_claim_item(claim.text, props, badges))
     if items:
         children.append(_node("list", children=items))
     questions = [
         _claim_item(q[len(UNVERIFIED) + 2 :], {"unverified": True}, [UNVERIFIED])
         if q.startswith(f"{UNVERIFIED}: ")
+        else _node(
+            "listItem",
+            children=[
+                _node("text", {"text": _WEAK_LINE.sub("", q)}),
+                _node("badge", {"text": "weak source"}),
+            ],
+        )
+        if _WEAK_LINE.match(q)
         else _node("listItem", children=[_node("text", {"text": q})])
         for q in page.questions
     ]

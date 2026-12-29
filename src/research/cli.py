@@ -31,6 +31,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from . import rating
 from .panel import panel
 from .pronis_env import env
 from .review import ReviewDir
@@ -87,6 +88,18 @@ def _record_run(row: dict[str, Any]) -> None:
         print(f"could not record the run in {RUNS}: {err}", file=sys.stderr)
 
 
+def _labels(stored: dict[str, Any]) -> dict[str, str]:
+    return {cid: c["label"] for cid, c in stored["claims"].items()}
+
+
+def _warned(shown: dict[str, Any], warning: str | None) -> dict[str, Any]:
+    """The page still shows without its ratings; the reader is told why, never left guessing."""
+    if warning:
+        print(warning, file=sys.stderr)
+        shown["warning"] = warning
+    return shown
+
+
 def cmd_list(wiki: Wiki) -> dict[str, Any]:
     pages = [
         {
@@ -113,13 +126,15 @@ def cmd_show(wiki: Wiki, slug: str) -> dict[str, Any]:
     if slug not in wiki.slugs():
         raise ValueError(f"no such page: {slug!r}")
     page = wiki.load(slug)
-    return {
+    stored, warning = rating.load_or_warn(wiki.root, slug)
+    shown = {
         "slug": page.slug,
         "title": page.title,
         "updated": page.updated,
-        "panel": panel(page),
-        "markdown": wiki.path(slug).read_text(),
+        "panel": panel(page, ratings=_labels(stored)),
+        "markdown": rating.annotate_markdown(wiki.path(slug).read_text(), stored),
     }
+    return _warned(shown, warning)
 
 
 def cmd_ask(
@@ -210,29 +225,55 @@ def _ask(
         if wiki is not None:
             wiki.save(result.page)
     markdown = render(result.page) if wiki is None else wiki.path(slug).read_text()
+    stored = {
+        "sources": {s.url: s.to_json() for s in result.source_ratings},
+        "claims": {k: v.to_json() for k, v in result.claim_ratings.items()},
+    }
+    warning = None
+    if wiki is not None:
+        try:
+            claims = result.claim_ratings.values()
+            rating.save(wiki.root, slug, result.source_ratings, claims, result.settled)
+            stored = rating.load(wiki.root, slug)
+        except (rating.RatingsError, OSError) as exc:
+            # The page is written already: a damaged or unwritable file never loses the answer.
+            warning = f"ratings not saved: {exc}"
     # The same bytes `Wiki.save` just wrote, committed at the path it wrote them
     # to: `ReviewDir` rooted one level up with the wiki's own directory name as
     # the kind resolves to `Wiki.path(slug)` exactly. Writing them again is a
     # no-op the git add then picks up, and no second copy of the page exists.
     if wiki is not None:
         ReviewDir(wiki.root.parent).write(
-            wiki.root.name, f"{slug}.md", markdown, note=f"ask: {question}"
+            wiki.root.name,
+            f"{slug}.md",
+            markdown,
+            note=f"ask: {question}",
+            also=(f".ratings/{slug}.json",),
         )
-    return {
+    shown = {
         "slug": slug,
         "title": result.page.title,
         "updated": result.page.updated,
         "asked_by": result.page.asked_by,
         "modified": datetime.now(UTC).isoformat(),
-        "panel": panel(result.page, confidence=result.confidence),
-        "markdown": markdown,
+        "panel": panel(result.page, confidence=result.confidence, ratings=_labels(stored)),
+        "markdown": rating.annotate_markdown(markdown, stored),
         # For a caller that builds its own short answer and should not parse the markdown.
         "digest": result.page.digest,
         "claims": [
-            {"text": c.text, "url": c.source_url, "quote": c.quote} for c in result.page.claims
+            {
+                "text": c.text, "url": c.source_url, "quote": c.quote,
+                "rating": stored["claims"].get(c.id, {}).get("label"),
+                "weak": bool(stored["claims"].get(c.id, {}).get("weak")),
+            }
+            for c in result.page.claims
         ],
         "sources": [
-            {"url": source.url, "authority": authority, "why": result.reasons.get(source.url, "")}
+            {
+                "url": source.url, "authority": authority,
+                "why": result.reasons.get(source.url, ""),
+                "rating": stored["sources"].get(source.url),
+            }
             for source, authority in zip(result.sources, result.authority, strict=True)
         ],
         "critic_error": result.critic_error,
@@ -247,6 +288,7 @@ def _ask(
         "dropped": result.dropped,
         "tokens": tokens_used(),
     }
+    return _warned(shown, warning)
 
 
 def _places(text: str) -> list[str]:
