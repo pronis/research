@@ -99,7 +99,7 @@ Nothing moves a page into your Obsidian vault, and there is no Promote button ye
 
 ## What leaves the machine
 
-The model call stays local (or goes through the cloud fence like any other). The **search query and the page downloads do not**: they go straight to the search engine and to the sites it returns. Before a query leaves, anything in it that looks like a secret (a key, a token, a password) is redacted, and a URL carrying one is refused. Still, treat a research question like something typed into a search engine, because it is one. No spending cap applies to searches.
+The model calls stay on your own computers unless you pick a cloud model or a friend's model, which then receives your question and the web pages the run reads. The names of your other research pages, which the run shows the model so it can link to them, are left out of those calls, because a page is named after the question you asked. The **search query and the page downloads do not**: they go straight to the search engine and to the sites it returns. Before a query leaves, anything in it that looks like a secret (a key, a token, a password) is redacted, and a URL carrying one is refused. Still, treat a research question like something typed into a search engine, because it is one. No spending cap applies to searches.
 
 ## Prospecting: research you did not ask for
 

@@ -1303,6 +1303,19 @@ def _step_chat(chat: ChatFn, purpose: str | None, step: str) -> ChatFn:
     return partial(proxy_chat, escalate=purpose, escalate_reason=step)
 
 
+def _leaves_the_owner(purpose: str | None) -> bool:
+    """Whether this run's calls go past the owner's own computers: a cloud model, a friend's
+    model, an endpoint reached with its own key, or a run lent through someone's door."""
+    model = env(MODEL_ENV, "").strip()
+    return bool(
+        purpose
+        or model == "any-shared"
+        or model.startswith("shared/")
+        or env(API_KEY_ENV, "").strip()
+        or env(HEADERS_ENV, "").strip()
+    )
+
+
 def split_angles(question: str, chat: ChatFn) -> list[str]:
     """The sub-questions an extended run reads the web under, 1 to ``MAX_ANGLES``.
 
@@ -1392,6 +1405,8 @@ def research(
             f"{ESCALATE_ENV} sends a run's calls to a cloud model, so only the web may be read "
             f"(use where=web), got {run_places}"
         )
+    # A page is named after its question, a private run's included: the names stay home.
+    shown_pages = [] if _leaves_the_owner(purpose) else wiki_pages
     rules = load_rules()  # a bad rules file stops the run before any call, not after it
     RUN_PRIVATE.set("vault" in run_places)
     angles: list[str] = []
@@ -1434,7 +1449,7 @@ def research(
             report = _place_run(
                 ask, place, pages, max_sources=max_sources,
                 chat=_step_chat(chat, purpose, "research synthesis"),
-                wiki_pages=wiki_pages, stop=chosen.stop, rules=rules,
+                wiki_pages=shown_pages, stop=chosen.stop, rules=rules,
             )
             report.angle = angle
             read_urls.update(source.url for source in report.sources)

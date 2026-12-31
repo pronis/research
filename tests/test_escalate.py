@@ -12,7 +12,7 @@ import pytest
 from research import cli, synth
 from research.polite import RateLimiter
 from research.synth import ANGLES_PROMPT, PRESENT_PROMPT, SynthError, research
-from research.wiki import Wiki
+from research.wiki import Page, Wiki
 from tests.test_depth import ANGLE_1, ANGLE_2, QUESTION, WebHandler, searcher
 
 HITS = {QUESTION: ["a", "b"], ANGLE_1: ["a"], ANGLE_2: ["c"]}
@@ -170,3 +170,31 @@ def test_a_ranking_purpose_outside_the_allowed_ones_is_an_error(recorder, monkey
     with pytest.raises(SynthError, match=CRITIC_ENV):
         research(QUESTION, chat=recorder, where=["web"], critic=True)
     assert recorder.calls == []
+
+
+@pytest.mark.parametrize("name,value,shown", [
+    (None, None, True),
+    (synth.MODEL_ENV, "box/desk/some-model", True),  # the owner's own box
+    (synth.ESCALATE_ENV, "cheap", False),
+    (synth.MODEL_ENV, "shared/friend/some-model", False),
+    (synth.MODEL_ENV, "any-shared", False),
+    (synth.API_KEY_ENV, "sk-somewhere", False),
+    (synth.HEADERS_ENV, '{"x-login": "guest"}', False),
+])
+def test_the_names_of_your_other_pages_stay_on_your_own_computers(
+    make_server, recorder, monkeypatch, tmp_path, name, value, shown
+):
+    # A page is named after its question, private runs included, so a name says what was asked.
+    for each in (synth.MODEL_ENV, synth.ESCALATE_ENV, synth.API_KEY_ENV, synth.HEADERS_ENV):
+        monkeypatch.delenv(each, raising=False)
+    if name:
+        monkeypatch.setenv(name, value)
+    wiki = Wiki(tmp_path / "review")
+    wiki.save(Page(slug="my-private-question", title="Mine", links=["topic"]))
+    prompts: list[str] = []
+    answer = recorder.model
+    recorder.model = lambda messages: (prompts.append(str(messages)), answer(messages))[1]
+    with make_server(WebHandler) as base:
+        run(base, recorder, wiki=wiki)
+    assert any("WIKI PAGES: " in p for p in prompts)
+    assert any("my-private-question" in p for p in prompts) is shown
