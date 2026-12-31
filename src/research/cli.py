@@ -328,7 +328,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--critic",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="a reasoning model ranks the search results for primary sources before any is read",
+        help="the run's model ranks the search results for primary sources before any is read",
     )
     ask.add_argument(
         "--where",

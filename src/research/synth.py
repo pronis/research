@@ -7,14 +7,15 @@ request, and a second path to a model would be a second, unfenced one. The token
 is this lane's and not the gateway's on purpose: everything here has read
 untrusted web pages by the time it calls, and the proxy lets this token escalate
 to the cloud only for `reason` and `cheap` (context `cloud.PRINCIPAL_PURPOSES`,
-D.83), where the gateway may use every purpose. Here the critic escalates, and it sees
-web search results alone: no local place's text, the vault's included, is ever put in
-an escalated call. The one other case is opt-in: with `PRONIS_RESEARCH_ESCALATE` set to a
-purpose, every call of a run (each source's synthesis, the presenter, the angle split)
-goes to the cloud model of that purpose, and `research` refuses such a run before any
+D.83), where the gateway may use every purpose. One model does a whole run, the critic's
+ranking of the search results included: nothing escalates unless a caller asks. With
+`PRONIS_RESEARCH_ESCALATE` set to a
+purpose, every call of a run (the critic, each source's synthesis, the presenter, the angle
+split) goes to the cloud model of that purpose, and `research` refuses such a run before any
 call unless its only place is `web`. The owner allowed it (2026-11-23) so the model
 estimator can read public web pages with a stronger model; code enforces the fence,
-never this docstring.
+never this docstring. `PRONIS_RESEARCH_CRITIC_ESCALATE` does it for the critic alone, which
+sees web search results and never a local place's text; only the learning chain sets it.
 
 Nothing the model says about its own sourcing is taken on trust. Every claim it
 returns is re-graded here against the text this repo actually fetched, so the
@@ -155,7 +156,9 @@ CRITIC_PROMPT = (
     '{"ranked": [{"n": <result number>, "why": "one line: what kind of source it is"}, ...]} '
     "best first."
 )
-CRITIC_ESCALATE = "reason"
+#: The purpose of a cloud model for the ranking alone, read when called; unset or empty, the
+#: ranking runs on the run's own model. Only the learning chain sets it (pronis `learn.py`).
+CRITIC_ESCALATE_ENV = "PRONIS_RESEARCH_CRITIC_ESCALATE"
 #: Opt-in cloud escalation of a whole web-only run, read when called; unset or empty is off.
 ESCALATE_ENV = "PRONIS_RESEARCH_ESCALATE"
 #: The purposes context lets this lane's token escalate for (`cloud.PRINCIPAL_PURPOSES`).
@@ -869,7 +872,7 @@ def _web_sources(
     search_kwargs: dict[str, Any] | None,
     limiter: RateLimiter | None,
     critic: bool,
-    critic_chat: ChatFn | None,
+    critic_chat: ChatFn,
     skip: Collection[str] = (),
 ) -> tuple[Iterator[FetchedPage], dict[str, str], str | None]:
     """The web's pages in reading order, the critic's reasons, and its error if any.
@@ -891,12 +894,7 @@ def _web_sources(
     critic_error: str | None = None
     if critic and results:
         try:
-            ranked = rank_results(
-                question,
-                results,
-                critic_chat
-                or partial(proxy_chat, escalate=CRITIC_ESCALATE, escalate_reason=CRITIC_REASON),
-            )
+            ranked = rank_results(question, results, critic_chat)
             results = [r for r, _ in ranked]
             reasons = {r.url: why for r, why in ranked}
         except SynthError as exc:
@@ -1285,13 +1283,13 @@ def resolve_depth(depth: str | None = None) -> str:
     return chosen
 
 
-def resolve_escalate() -> str | None:
-    """``PRONIS_RESEARCH_ESCALATE``: None when off, else a purpose in ``ESCALATABLE``."""
-    value = env(ESCALATE_ENV, "").strip()
+def resolve_escalate(name: str = ESCALATE_ENV) -> str | None:
+    """The purpose ``name`` asks for: None when off, else one in ``ESCALATABLE``."""
+    value = env(name, "").strip()
     if not value:
         return None
     if value not in ESCALATABLE:
-        raise SynthError(f"{ESCALATE_ENV} must be one of {', '.join(ESCALATABLE)}, got {value!r}")
+        raise SynthError(f"{name} must be one of {', '.join(ESCALATABLE)}, got {value!r}")
     return value
 
 
@@ -1356,7 +1354,7 @@ def research(
     ``PRONIS_RESEARCH_SELECTION`` (default ``evidence``).
 
     ``max_sources`` is how many sources each place's report is built from, one
-    model call each, between 1 and ``MAX_SOURCES``. With ``critic`` a reasoning
+    model call each, between 1 and ``MAX_SOURCES``. With ``critic`` the run's
     model ranks the web's search results before any page is read, and that rank
     (not the search engine's) orders the reading and sets each source's
     authority. The critic sees the web only: a local place never leaves the box.
@@ -1383,6 +1381,7 @@ def research(
     # Checked here, where the places are resolved and before any call: a local place's text
     # must never reach a cloud model.
     purpose = resolve_escalate()
+    critic_purpose = resolve_escalate(CRITIC_ESCALATE_ENV) or purpose
     if purpose and any(place != WEB for place in run_places):
         raise SynthError(
             f"{ESCALATE_ENV} sends a run's calls to a cloud model, so only the web may be read "
@@ -1411,7 +1410,7 @@ def research(
                         search_kwargs=search_kwargs,
                         limiter=limiter,
                         critic=critic,
-                        critic_chat=critic_chat,
+                        critic_chat=critic_chat or _step_chat(chat, critic_purpose, CRITIC_REASON),
                         skip=read_urls,
                     )
                 except SearchError as exc:

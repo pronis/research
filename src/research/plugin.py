@@ -116,7 +116,7 @@ HANDSHAKE_S = 15.0
 
 #: A run for someone else (a trusted `@jarvis` caller, a room bot) waits for its findings:
 #: pronis-research's own CLI, `ask --no-save --no-critic --where web`, the lent run context's
-#: guest door uses (D.107). Web only, nothing written, no critic (a cloud model); pronis D.161.
+#: guest door uses (D.107). Web only, nothing written, no critic (one more model call); D.161.
 LENT_CLI_ENV = "PRONIS_RESEARCH_CLI"
 DEFAULT_LENT_CLI = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "pronis-research"
 #: A page took about two minutes on the owner's local models (2 pages, 4 min 20 s, 2026-11-25):
