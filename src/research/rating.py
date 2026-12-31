@@ -10,7 +10,6 @@ is *weak*: the page flags it and the presenter is told not to state it as fact.
 
 from __future__ import annotations
 
-import fcntl
 import functools
 import hashlib
 import ipaddress
@@ -28,6 +27,12 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .pronis_env import env
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 DEFAULT_RULES = Path(__file__).with_name("source_rules.toml")
 RULES_ENV = "PRONIS_RESEARCH_SOURCE_RULES"
@@ -378,12 +383,18 @@ def ratings_path(wiki_root: Path, slug: str) -> Path:
 def _locked(path: Path) -> Iterator[None]:
     """One writer at a time for a page's file, across threads and processes."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_name(path.name + ".lock"), "w") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+    with open(path.with_name(path.name + ".lock"), "a") as handle:
+        if fcntl:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        else:  # locks from the file position: byte 0, as the file stays empty
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
         try:
             yield
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            if fcntl:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+            else:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def _strength(claim: Mapping[str, Any]) -> bool:
