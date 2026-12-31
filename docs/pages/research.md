@@ -45,7 +45,7 @@ Each place gets a pass of its own, starting from an empty report, so the model n
 
 Only the cockpit can approve the card, so no agent can approve its own request, though any caller may deny it. Neither the trust dial nor an earlier "always allow" answers that card, and with approvals switched off the tool is refused. surface also refuses a vault run from any caller but the cockpit and the engine.
 
-The finished page is shown in the cockpit only, and the notification names the question and nothing from the notes. The page is saved in the research review directory, a local git repository with no remote, so it does not leave this machine. Every model call of a run, the ranking of the web results included, goes to the one model the run uses (Settings, below).
+The finished page is shown in the cockpit only, and the notification names the question and nothing from the notes. The page is saved in the research review directory, a local git repository with no remote, so it does not leave this machine. Every model call of a run over your notes, the ranking of the web results included, goes to the one model the run uses.
 
 ## What a run does
 
@@ -119,7 +119,7 @@ A skill can also be drafted from a research page: `pronis-research skill-draft -
 | How places and sources are chosen | `PRONIS_RESEARCH_SELECTION`, `--selection`, the avatar's `selection` | `evidence` |
 | Local score under which a place is skipped / over which the web is skipped | `PRONIS_RESEARCH_LOCAL_FLOOR`, `PRONIS_RESEARCH_LOCAL_STRONG` | 2.0 / 18.0 |
 | Which model the calls name | the header's pick of a box's or friend's model, set as `PRONIS_RESEARCH_MODEL` | this computer's own model (`local`) |
-| A cloud model for step 3 alone | `PRONIS_RESEARCH_CRITIC_ESCALATE` (`reason` or `cheap`); the learning chain sets it | not set: one model does the whole run |
+| A cloud model for step 3 alone | `PRONIS_RESEARCH_CRITIC_ESCALATE` (`reason` or `cheap`); the learning chain sets it. A model picked for the run wins over it, and a run that reads your notes ignores it | not set: one model does the whole run |
 | Longest wait for one model call | `PRONIS_RESEARCH_MODEL_TIMEOUT_S` (also sets the run's overall bound) | 240 seconds |
 | Longest question | fixed | 500 characters |
 | Which sites count as primary, secondary or tertiary, how old is old, which kinds are weak | `PRONIS_RESEARCH_SOURCE_RULES`, a TOML file whose rules come before the shipped table (`src/research/source_rules.toml` shows the format) | the shipped table: 5 years, tertiary |

@@ -15,7 +15,8 @@ split) goes to the cloud model of that purpose, and `research` refuses such a ru
 call unless its only place is `web`. The owner allowed it (2026-11-23) so the model
 estimator can read public web pages with a stronger model; code enforces the fence,
 never this docstring. `PRONIS_RESEARCH_CRITIC_ESCALATE` does it for the critic alone, which
-sees web search results and never a local place's text; only the learning chain sets it.
+sees web search results and never a local place's text; only the learning chain sets it. A
+model picked for the run wins over it, and a run that reads the vault ignores it.
 
 Nothing the model says about its own sourcing is taken on trust. Every claim it
 returns is re-graded here against the text this repo actually fetched, so the
@@ -156,8 +157,9 @@ CRITIC_PROMPT = (
     '{"ranked": [{"n": <result number>, "why": "one line: what kind of source it is"}, ...]} '
     "best first."
 )
-#: The purpose of a cloud model for the ranking alone, read when called; unset or empty, the
-#: ranking runs on the run's own model. Only the learning chain sets it (pronis `learn.py`).
+#: The purpose of a cloud model for the ranking alone, read when called; only the learning chain
+#: sets it (pronis `learn.py`). Unset, empty, a model picked for the run or a vault run: the
+#: run's own model ranks.
 CRITIC_ESCALATE_ENV = "PRONIS_RESEARCH_CRITIC_ESCALATE"
 #: Opt-in cloud escalation of a whole web-only run, read when called; unset or empty is off.
 ESCALATE_ENV = "PRONIS_RESEARCH_ESCALATE"
@@ -1381,7 +1383,10 @@ def research(
     # Checked here, where the places are resolved and before any call: a local place's text
     # must never reach a cloud model.
     purpose = resolve_escalate()
-    critic_purpose = resolve_escalate(CRITIC_ESCALATE_ENV) or purpose
+    # A model picked for the run ranks too, and a vault run's question stays off the cloud.
+    critic_purpose = purpose
+    if critic and not (purpose or env(MODEL_ENV, "").strip() or "vault" in run_places):
+        critic_purpose = resolve_escalate(CRITIC_ESCALATE_ENV)
     if purpose and any(place != WEB for place in run_places):
         raise SynthError(
             f"{ESCALATE_ENV} sends a run's calls to a cloud model, so only the web may be read "
