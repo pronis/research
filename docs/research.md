@@ -18,7 +18,7 @@ The private tools are the careful part. Each `research_private` call shows you a
 
 ## What it stores and where it stays
 
-Pages are written as Markdown into a review folder inside the addon's own folder, under `var/review/wiki`, kept as a git history, and they are proposals until you promote them. Web pages are fetched politely and treated as untrusted text, never as instructions. Searches go through your own search service when one is configured, and otherwise through a public search engine without an account, after personal details are stripped from the query. Page text is summarised by the local model through Pronis's own gateway. A run that reads your notes or code only ever uses the local model. The one exception is an opt-in setting that sends a web-only run to a cloud model, and a run that touches local places is refused under it.
+Pages are written as Markdown into a review folder inside the addon's own folder, under `var/review/wiki`, kept as a git history, and they are proposals until you promote them. Web pages are fetched politely and treated as untrusted text, never as instructions. Searches go through your own search service when one is configured, and otherwise through a public search engine without an account, after personal details are stripped from the query. Page text is summarised by the local model through Pronis's own gateway. The text of your notes, code and documents never goes to a cloud model. An opt-in setting sends a web-only run to a cloud model, and a run that touches local places is refused under it. When Pronis learns a new skill, a cloud model ranks the web results, and sees only those and the question.
 
 ## Turning it off
 

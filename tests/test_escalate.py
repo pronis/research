@@ -17,6 +17,9 @@ from tests.test_depth import ANGLE_1, ANGLE_2, QUESTION, WebHandler, searcher
 
 HITS = {QUESTION: ["a", "b"], ANGLE_1: ["a"], ANGLE_2: ["c"]}
 
+#: Spelled out, so these tests fail on behaviour in a version that lacks the setting.
+CRITIC_ENV = "PRONIS_RESEARCH_CRITIC_ESCALATE"
+
 
 class Recorder:
     """Stands in for `proxy_chat`: answers like `test_depth.Model`, noting escalations."""
@@ -27,6 +30,8 @@ class Recorder:
 
     def __call__(self, messages, *, escalate=None, escalate_reason=""):
         self.calls.append((escalate, escalate_reason))
+        if messages[0]["content"] == synth.CRITIC_PROMPT:
+            return json.dumps({"ranked": [{"n": 1, "why": "docs"}, {"n": 2, "why": "blog"}]})
         return self.model(messages)
 
 
@@ -97,3 +102,71 @@ def test_the_cli_reports_the_refusal_as_an_error_object(tmp_path, monkeypatch, c
 
 def test_the_prompts_are_unchanged_by_the_switch():
     assert ANGLES_PROMPT and PRESENT_PROMPT
+
+
+# --- the ranking of search results runs on the run's own model -
+
+
+@pytest.mark.parametrize("purpose", [None, *synth.ESCALATABLE])
+def test_the_ranking_uses_the_model_the_rest_of_the_run_uses(
+    make_server, recorder, monkeypatch, purpose
+):
+    monkeypatch.setenv(synth.ESCALATE_ENV, purpose or "")
+    monkeypatch.delenv(CRITIC_ENV, raising=False)
+    with make_server(WebHandler) as base:
+        run(base, recorder, critic=True)
+    assert len(recorder.calls) == 4  # the ranking, two pages, the presenter
+    assert {c[0] for c in recorder.calls} == {purpose}
+    if purpose:
+        assert recorder.calls[0][1] == synth.CRITIC_REASON  # named in the ledger
+
+
+def test_a_caller_can_name_a_cloud_model_for_the_ranking_alone(make_server, recorder, monkeypatch):
+    monkeypatch.delenv(synth.ESCALATE_ENV, raising=False)
+    monkeypatch.setenv(CRITIC_ENV, "cheap")
+    with make_server(WebHandler) as base:
+        run(base, recorder, critic=True)
+    assert [c[0] for c in recorder.calls] == ["cheap", None, None, None]
+
+
+@pytest.mark.parametrize("name,value,expected", [
+    (synth.ESCALATE_ENV, "cheap", "cheap"),
+    (synth.MODEL_ENV, "box/desk/some-model", None),
+])
+def test_a_picked_model_wins_over_the_ranking_setting(
+    make_server, recorder, monkeypatch, name, value, expected
+):
+    monkeypatch.delenv(synth.ESCALATE_ENV, raising=False)
+    monkeypatch.setenv(CRITIC_ENV, "reason")
+    monkeypatch.setenv(name, value)
+    with make_server(WebHandler) as base:
+        run(base, recorder, critic=True)
+    assert len(recorder.calls) == 4 and {c[0] for c in recorder.calls} == {expected}
+
+
+def test_a_run_over_the_private_notes_never_ranks_in_the_cloud(
+    make_server, recorder, monkeypatch, tmp_path
+):
+    monkeypatch.delenv(synth.ESCALATE_ENV, raising=False)
+    monkeypatch.setenv(CRITIC_ENV, "reason")
+    with make_server(WebHandler) as base:
+        run(base, recorder, critic=True, where=["web", "vault"], local_roots={"vault": tmp_path})
+    assert recorder.calls and {c[0] for c in recorder.calls} == {None}
+
+
+def test_a_bad_ranking_setting_does_not_stop_a_run_that_ranks_nothing(
+    make_server, recorder, monkeypatch
+):
+    monkeypatch.delenv(synth.ESCALATE_ENV, raising=False)
+    monkeypatch.setenv(CRITIC_ENV, "wrap")
+    with make_server(WebHandler) as base:
+        run(base, recorder)
+    assert recorder.calls
+
+
+def test_a_ranking_purpose_outside_the_allowed_ones_is_an_error(recorder, monkeypatch):
+    monkeypatch.delenv(synth.ESCALATE_ENV, raising=False)
+    monkeypatch.setenv(CRITIC_ENV, "wrap")
+    with pytest.raises(SynthError, match=CRITIC_ENV):
+        research(QUESTION, chat=recorder, where=["web"], critic=True)
+    assert recorder.calls == []
