@@ -60,6 +60,20 @@ def _changed(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d")
 
 
+def _dated(path: Path, text: str) -> str:
+    """When a note was last written, for the reader of its text. A sync rewrites the file's own
+    date: a plan of October read as changed in late December was quoted as new (2027-01-02)."""
+    try:
+        said = str(split_frontmatter(text)[0].get("updated") or "").strip()[:10]
+        datetime.strptime(said, "%Y-%m-%d")
+    except (LibraryError, ValueError):
+        said = ""
+    saved = _changed(path)
+    if said in ("", saved):
+        return f"last changed {saved}"
+    return f"updated {said} by its own date (file saved {saved}, which a sync alone can change)"
+
+
 def _folder(root: Path, folder: str) -> Path | None:
     """The folder inside the vault a caller named, or None when it is outside or skipped."""
     base = (root / folder.strip().strip("/")).resolve()
@@ -196,7 +210,7 @@ def read(root: Path, path: str, start: int = 0, max_chars: int = READ_CHARS) -> 
     text = note.read_text(encoding="utf-8", errors="replace")
     start = max(0, int(start))
     end = start + max(1, min(int(max_chars), READ_MAX))
-    head = (f"Note: {rel} · last changed {_changed(note)} · {len(text)} characters;"
+    head = (f"Note: {rel} · {_dated(note, text)} · {len(text)} characters;"
             f" showing {start}-{min(end, len(text))}.")
     if start >= len(text):
         return True, head + f"\nNothing after character {len(text)}: the note ends there."

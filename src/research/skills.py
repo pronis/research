@@ -84,6 +84,8 @@ def split_frontmatter(raw: str) -> tuple[dict, str]:
         front = yaml.safe_load(rest[:end]) or {}
     except yaml.YAMLError as exc:
         raise LibraryError(f"frontmatter is not YAML: {exc}") from exc
+    if not isinstance(front, dict):
+        raise LibraryError("frontmatter holds no named fields")
     return front, rest[end + 4 :].lstrip("\n")
 
 

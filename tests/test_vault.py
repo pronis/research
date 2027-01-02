@@ -110,6 +110,21 @@ def test_a_folder_outside_or_skipped_is_refused(root: Path, folder: str) -> None
     assert vault.find(root, "journal", folder=folder).startswith("No folder")
 
 
+@pytest.mark.parametrize("front, told", [
+    ("updated: 2023-10-30", "updated 2023-10-30 by its own date (file saved 2023-11-25, "),
+    ("updated: 2023-11-25", "· last changed 2023-11-25 ·"),
+    ("updated: soon", "· last changed 2023-11-25 ·"),
+    ("status: [unclosed", "· last changed 2023-11-25 ·"),
+    ("- a list", "· last changed 2023-11-25 ·"),
+    ("status: draft", "· last changed 2023-11-25 ·"),
+])
+def test_a_note_read_is_dated_by_what_it_says_not_by_the_sync(
+    root: Path, front: str, told: str
+) -> None:
+    note(root, "Work/plan.md", f"---\n{front}\n---\nsteps", day=11)
+    assert told in vault.read(root, "Work/plan.md")[1].splitlines()[0]
+
+
 def test_a_note_is_read_in_parts(root: Path) -> None:
     ok, text = vault.read(root, "Work/Company/Cloud plan.md", max_chars=7)
     assert ok and "pricing" in text and "call vault_read with start=7" in text
